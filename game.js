@@ -677,11 +677,7 @@ class Level extends Phaser.Scene {
     [[0, 150], [1, 120], [2, 160]].forEach(function (p) { const x = colx(p[0], 1) + 300; back.fillRect(x, p[1], 260, 9); back.fillStyle(0x6b4a32, 0.8); back.fillRect(x - 3, p[1] - 2, 6, 13); back.fillRect(x + 257, p[1] - 2, 6, 13); back.fillStyle(0x4a3424, 0.7); });
     for (let i = 0; i < 5; i++) { const x = 150 + i * (LW / 5) + rnd() * 120; drawBranch(far, x, -4, Math.PI / 2 + (rnd() - 0.5) * 0.3, 22 + rnd() * 22, 2 + rnd(), rnd); }
     [[0, 1, 60], [colx(1, 1), 1, 55], [colx(1, SC) + T, -1, 55], [LW, -1, 50]].forEach(function (w) { drawWeb(webs, w[0], 0, w[2], w[1], 1, 0.2); });
-    this.textures.get('h_bones_pile').setFilter(Phaser.Textures.FilterMode.NEAREST);
-    floorG.fillStyle(0x03080c, 0.4); floorG.fillEllipse(colx(1, 15) + 10, GY - 1, 140, 6);
-    this.add.image(colx(1, 15) + 10, GY + 1, 'h_bones_pile').setOrigin(0.5, 1).setScale(1.4).setDepth(2.7);
-    [[0, 2], [0, 15], [1, 1], [1, 9], [2, 3], [2, 14]].forEach(function (c) { drawShell(floorG, colx(c[0], c[1]) + 12, GY, 1); });
-    drawNet(floorG, colx(0, 12) + 4, GY, 60, 14); drawNet(floorG, colx(2, 5) + 4, GY, 52, 12);
+    // nota: se quitaron los huesos de pescado, las conchas y las redes del piso, estorbaban y no aportaban al juego
     WALLS.forEach(function (wl) { drawSlime(slime, colx(wl.s, wl.c) - 6, GY, T + 12, rnd); });
     PITS.forEach(function (p) { drawSlime(slime, colx(p.s, p.a) - 22, GY, 22, rnd); drawSlime(slime, colx(p.s, p.b) + T, GY, 22, rnd); });
     const tints = [[0x0b0f12, 0.28, null], [0x0f2a1c, 0.16, null], [0x58b4e8, 0.07, 'add']];
@@ -1256,7 +1252,10 @@ class Level extends Phaser.Scene {
     const zn = zoneOf(this.player.x);
     const pLvl = this.lvlAt(this.player.x), surf = this.surfAt(this.player.x);
     if (this.climb || pLvl < SWIM_EXIT) this.swimSticky = false;   // ojo: histeresis para que no cambie entre nadar y caminar a cada rato
-    const floating = !this.climb && ((pLvl >= SWIM_ENTER && b.bottom >= surf - 6) || (pLvl >= SWIM_EXIT && !!this.swimSticky));
+    // nota: parado sobre una caja no cuenta como nadando, asi se puede saltar desde ella aunque flote
+    const onCrate = this.crates.some(function (cr) { const top = cr.rect.y - cr.h / 2; return b.bottom >= top - 6 && b.bottom <= top + 6 && b.right > cr.rect.x - cr.w / 2 && b.left < cr.rect.x + cr.w / 2 && b.velocity.y > -60; });
+    if (onCrate) this.swimSticky = false;
+    const floating = !this.climb && !onCrate && ((pLvl >= SWIM_ENTER && b.bottom >= surf - 6) || (pLvl >= SWIM_EXIT && !!this.swimSticky));
     if (floating) this.swimSticky = true;
     if (floating && !this.wasFloat) { SFX.splash(); this.burst(this.player.x, surf, 0xdff1ff, 10, 70, -34); this.burst(this.player.x, surf, 0x9ad0ff, 4, 40, -18); }
     this.wasFloat = floating;
@@ -1686,7 +1685,6 @@ class Level extends Phaser.Scene {
     const S = this.shark, den = S.dx;
     if (SHARK_ON) {
       G.fillStyle(0x02050a, 1);
-      (this.sharkDens || [den]).forEach(function (dx) { G.fillEllipse(dx, GY + 3, 60, 17); });
     }
     G.fillStyle(0x070b10, 1); G.lineStyle(3, 0x070b10, 1);
     for (let i = 0; i < this.en.length; i++) {
@@ -1896,7 +1894,7 @@ class Level extends Phaser.Scene {
     cr.moving = false;
     if (dirIn && !this.dead && !this.cutscene && !this.done) {
       const dx = r.x - this.player.x, side = dx > 0 ? 1 : -1;
-      const vOverlap = pb.bottom > r.y - cr.h / 2 + 8 && pb.top < r.y + cr.h / 2 - 8;
+      const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // nota: si el jugador ya va por arriba de la caja (salto) no la empuja
       if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
         const nx = r.x + dirIn * PUSH_V * dt;
         if (!blocked(nx, this)) { r.x = nx; cr.moving = true; }
@@ -2038,18 +2036,21 @@ class Level extends Phaser.Scene {
         const dens = densHere.length ? densHere : densAll;
         S.dx = dens.reduce(function (a, b) { return Math.abs(b - px) < Math.abs(a - px) ? b : a; });
         S.z = zoneOf(S.dx); S.away = 0;
-        S.st = 'chase'; S.x = S.dx; S.a = 1; S.rest = 0.8; S.dodged = false; SFX.stroke(); log('shark_appear', { section: sec + 1 });
+        S.st = 'chase'; S.x = S.dx; S.a = 1; S.dep = 1; S.lost = 0; S.rest = 0.8; S.dodged = false; SFX.stroke(); log('shark_appear', { section: sec + 1 });
       }
     } else {
       const wl = this.lvlAt(S.x);
-      if (S.st !== 'fade' && wl < 0.4) { S.st = 'fade'; S.tm = 0.6; }   // nota: sin agua el tiburon se hunde y se va
-      if (S.st === 'fade') { S.a = Math.max(0, S.tm / 0.6); if (S.tm <= 0) { S.st = 'hide'; S.cd = 2; S.a = 1; } }
+      const sinkNow = function (sc) { S.st = 'fade'; S.tm = 0.9; sc.burst(S.x, sfAt(sc, S.x), 0x9ad0ff, 6, 60, -26); };
+      if (S.st !== 'fade' && wl < 0.4) sinkNow(this);   // nota: sin agua el tiburon se hunde y se va
+      if (S.st !== 'fade') S.dep = Math.max(0, (S.dep === undefined ? 0 : S.dep) - dt / 0.7);   // nota: al aparecer sube desde el fondo
+      if (S.st === 'fade') { S.dep = Phaser.Math.Clamp(1 - S.tm / 0.9, 0, 1); if (S.tm <= 0) { S.st = 'hide'; S.cd = 2; S.a = 1; S.dep = 0; } }
       else if (S.st === 'chase') {
         const dist = Math.abs(px - S.x); S.d = px > S.x ? 1 : -1;
         const v = CHASE_V + (CHASE_FAST - CHASE_V) * Phaser.Math.Clamp((dist - 200) / 200, 0, 1);
         S.x += S.d * Math.min(v * dt, this.floatingNow ? Math.max(0, dist - 55) : dist);   // nota: ya no se encima con el jugador entre mordidas
-        if (pz !== S.z) { S.away = (S.away || 0) + dt; if (S.away > 2.5) { S.st = 'fade'; S.tm = 0.6; } } else S.away = 0;   // nota: si el jugador sale de su zona el tiburon se rinde
-        if (this.floatingNow && pz === S.z && dist < TELE_RANGE && S.rest <= 0) { S.st = 'tele'; S.tm = TELE_T; S.d = px > S.x ? 1 : -1; S.dodged = false; SFX.warn(); this.alertT = time + 400; }
+        // nota: si ya no te ve (saliste del agua o de su zona) se mete al fondo, no desaparece
+        if (this.floatingNow && pz === S.z) S.lost = 0; else { S.lost = (S.lost || 0) + dt; if (S.lost > 1.2) sinkNow(this); }
+        if (this.floatingNow && pz === S.z && dist < TELE_RANGE && S.rest <= 0 && S.dep < 0.2) { S.st = 'tele'; S.tm = TELE_T; S.d = px > S.x ? 1 : -1; S.dodged = false; SFX.warn(); this.alertT = time + 400; }
       } else if (S.st === 'tele') {
         S.x += S.d * 30 * dt;
         if (S.tm <= 0) { S.st = 'bite'; S.tm = BITE_T; SFX.splash(); this.burst(S.x, sfAt(this, S.x), 0x9ad0ff, 8, 70, -70); }
@@ -2064,7 +2065,9 @@ class Level extends Phaser.Scene {
       const lo = ZB[zs] + (zs === 0 ? 0 : T / 2) + 52, hiS = ZB[zs + 1] - (zs === NZ - 1 ? 0 : T / 2) - 52;
       S.x = Phaser.Math.Clamp(S.x, lo, hiS);
     }
-    const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele', y = sf + 10 + (bite ? -4 : 0);
+    const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele';
+    const yBase = sf + 10 + (bite ? -4 : 0), dep = S.dep || 0, y = yBase + dep * Math.max(0, GY - 18 - yBase);
+    S.a = dep > 0.7 ? Math.max(0, (1 - dep) / 0.3) : 1;
     S.y = y;
     const a = (S.st === 'chase' ? 0.8 : 1) * S.a;
     if (tele) {   // nota: aro blanco en la superficie, ojo rojo y linea de embestida
@@ -2078,11 +2081,11 @@ class Level extends Phaser.Scene {
     G.fillEllipse(x, y, 64, 22); G.fillTriangle(x - d * 28, y, x - d * 48, y - 14, x - d * 48, y + 14);
     G.fillTriangle(x - d * 6, y - 8, x + d * 10, y - 8, x - d * 2, y - (S.st === 'chase' || tele ? 28 : 22));
     G.fillTriangle(x + d * 4, y + 8, x + d * 16, y + 8, x + d * 4, y + 20);
-    if (S.st === 'chase' || tele) { G.fillStyle(0x070b10, S.a); G.fillTriangle(x - d * 6, sf + 2, x + d * 10, sf + 2, x - d * 2, sf - 18); }
+    if ((S.st === 'chase' || tele) && dep < 0.6) { G.fillStyle(0x070b10, S.a); G.fillTriangle(x - d * 6, sf + 2, x + d * 10, sf + 2, x - d * 2, sf - 18); }
     G.fillStyle(tele ? 0xff5a5a : 0xdfe8ee, S.a); G.fillCircle(x + d * 18, y - 3, tele ? 3 : 2);
     if (bite) { G.fillStyle(0xdfe8ee, 1); for (let t = 0; t < 4; t++) G.fillTriangle(x + d * (14 + t * 4), y + 5, x + d * (17 + t * 4), y + 5, x + d * (15.5 + t * 4), y + 11); }
     // nota: el tiburon hace dano al tocar al nadador (mordida, aviso o persecucion), usando la caja de dano que sigue al dibujo; antes solo mordia en 'bite' y el resto del tiempo lo atravesaba
-    if (this.floatingNow && pz === S.z && S.st !== 'fade') {
+    if (this.floatingNow && pz === S.z && S.st !== 'fade' && dep < 0.3) {
       const hitS = hit(x + d * 8, sf + 10, 80, 36);
       if (hitS) {
         if (this.dashT > 0 || time < this.dashSafe) {
@@ -2201,7 +2204,7 @@ class Level extends Phaser.Scene {
 
   resetEnemies() {
     this.en.forEach(function (e) { e.x = e.x0 + 20; e.dir = 1; e.st = 'fly'; e.tm = 2 + Math.random() * 2; e.y = 0; if (e.t === 'crab') crabInit(e); else birdInit(e); });
-    Object.assign(this.shark, { st: 'hide', cd: CHASE_ON ? 1.2 : 3, tm: 0, splashed: false, rest: 0, a: 1 });
+    Object.assign(this.shark, { st: 'hide', cd: CHASE_ON ? 1.2 : 3, tm: 0, splashed: false, rest: 0, a: 1, dep: 0, lost: 0 });
   }
 
   damageBox() {   // nota: la caja de dano sigue al dibujo
