@@ -21,7 +21,8 @@ const WALL_H = HIGH_H + 36;
 const CLIMB_MAX = 50;
 const PW = 28, PH = 36;
 const SPIKE_H = 26;
-const MINE_R = 13, MINE_CHAIN = 16;
+// nota: diseno de la mina guardado para otro lugar, drawMine(G, x, time) la dibuja y un hazard kind 'mine' la hace letal; apagada por ahora
+const MINE_R = 13, MINE_CHAIN = 16, MINE_UNDER_GATE = false;
 const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
@@ -823,7 +824,7 @@ class Level extends Phaser.Scene {
       const gx = colx(g.s, g.c), sol = addSolid(this, gx, 0, T, GY, 0x3a4550, 2.4).setVisible(false);
       sol.body.enable = false;
       // nota: mina encadenada al piso justo bajo la reja, hay que saltarla (cadena MINE_CHAIN, bola de radio MINE_R)
-      this.hazards.push({ r: new Phaser.Geom.Rectangle(gx + T / 2 - MINE_R + 3, GY - MINE_CHAIN - MINE_R * 2 + 3, MINE_R * 2 - 6, MINE_R * 2 - 6), kind: 'mine' });
+      if (MINE_UNDER_GATE) this.hazards.push({ r: new Phaser.Geom.Rectangle(gx + T / 2 - MINE_R + 3, GY - MINE_CHAIN - MINE_R * 2 + 3, MINE_R * 2 - 6, MINE_R * 2 - 6), kind: 'mine' });
       return { s: g.s, x: gx, px: colx(g.s, g.pc) + T / 2, st: 'up', t: 0, bottom: GATE_UP_Y, armed: true, sol: sol, hz: hazardStyle() };
     }, this);
     this.surges = SURGES.map(function (v) {
@@ -2186,7 +2187,7 @@ class Level extends Phaser.Scene {
       G.fillStyle(0x040b10, 1); G.fillRect(g.px - 20, GY, 40, 4);
       G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - py, 36, py);
       G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - py, 8, Math.max(2, py - 2));   // nota: marca roja de peligro
-      this.drawMine(G, g.x + T / 2, time);
+      if (MINE_UNDER_GATE) this.drawMine(G, g.x + T / 2, time);
       const sh = g.st === 'rattle' ? Math.sin(time / 28) * 2 : 0, gx = g.x + sh, bt = g.bottom;
       if (g.st === 'rattle' || g.st === 'fall') {   // nota: zona roja en el piso, igual que el aviso de los picos
         const k = 0.5 + 0.5 * Math.sin(time / 60);
