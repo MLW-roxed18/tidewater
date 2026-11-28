@@ -74,3 +74,9 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - Chasing shark: it appears 1.2 s after the player swims in the flooded zone and follows at 165 px/s (up to 225 when far). When it gets within 190 px it warns for 0.45 s (white ring on the surface, red eye, two beeps) and then lunges for 0.32 s. A bite takes 1 hp, so two bites kill. It sinks and leaves when the water drops under 40%.
 - The dash and the 0.12 s after it cannot be bitten, and a dodged lunge cannot hurt anymore.
 - New events: `dash`, `shark_appear`, `shark_dodge`. The death/hurt cause is `shark`.
+
+## Changes for Activity 05, step 7 (v2)
+- The cat story is set per level with an optional `story` row in `level.js`: `poster`, `prints` and `cat`. Everything is drawing only, it does not change how the levels play.
+- Tutorial: a "missing cat" poster on the wall near the start and wet paw prints in the last section. Level 2: paw prints in all three sections. Level 3: paw prints in the last section and the cat sitting next to the goal flag.
+- The paw prints only fall on solid floor, one every two columns. The cat watches the player, blinks, and meows when the player gets close and when the level ends. It stands and swishes its tail at the goal.
+- New event: `cat_seen` (the player got within about 4 tiles of the cat).

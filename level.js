@@ -7,6 +7,8 @@
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
+// historia del gato (opcional): story: { poster: [seccion, col], prints: [[seccion, col_ini, col_fin], ...], cat: true }
+//   poster = cartel de se busca, prints = huellas mojadas (solo salen sobre piso #, una cada 2 col), cat = el gato esperando junto a la meta
 // opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
 // P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
@@ -16,6 +18,7 @@ const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
 const LEVEL_DEFS = {
   tutorial: {
+    story: { poster: [0, 3], prints: [[2, 2, 18]] },
     startHigh: [false, false, true],   // nota: zonas separadas por las paredes, true empieza con agua alta
     shark: false,
     map: {
@@ -31,6 +34,7 @@ const LEVEL_DEFS = {
   // y un tunel corto de picos con una oleada de agua que se carga (placa en la col 16, boca en la 17, picos 17-18)
   // el cangrejo se quito de este nivel para que el jugador solo lea las trampas, vuelve en el nivel 3
   level2: {
+    story: { prints: [[0, 2, 18], [1, 2, 18], [2, 2, 18]] },
     startHigh: [false, false, true],
     shark: false,
     map: {
@@ -44,6 +48,7 @@ const LEVEL_DEFS = {
   },
   // nota: nivel 3, la zona final empieza con agua alta, el tiburon persigue y el jugador puede hacer dash bajo el agua
   level3: {
+    story: { prints: [[2, 2, 18]], cat: true },
     startHigh: [false, false, true],
     shark: true, chase: true, dash: true,
     map: {
@@ -68,7 +73,7 @@ function buildLevel(def) {
   });
 
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
-              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [] };
+              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], story: { poster: null, prints: [], cat: false } };
 
   // nota: busca tramos seguidos del mismo simbolo dentro de una seccion
   function runs(row, s, chars, fn) {
@@ -113,6 +118,15 @@ function buildLevel(def) {
       pair(found.R, found.r, 'la reja (R)', L.gates);
       pair(found.S, found.s, 'la boca (S)', L.surges);
     }
+  }
+  // nota: historia del gato, las huellas solo caen sobre piso (#) y una de cada dos columnas
+  const st = def.story;
+  if (st) {
+    if (st.poster) L.story.poster = { s: st.poster[0], c: st.poster[1] };
+    (st.prints || []).forEach(function (r) {
+      for (let c = r[1]; c <= r[2]; c += 2) if (rows.ground.charAt(r[0] * COLS + c - 1) === '#') L.story.prints.push({ s: r[0], c: c });
+    });
+    L.story.cat = !!st.cat;
   }
   if (!L.goal) throw new Error('level.js: falta la meta (X) en la fila ground');
   if (!L.gem) throw new Error('level.js: falta la gema (G) en la fila ground');

@@ -178,6 +178,7 @@ const SFX = (function () {
     splash: function () { if (can('splash', 250)) { noise(0.38, 0.28, 2600, 500, 0, 0.8); tone(520, 0.14, 'sine', 0.06, 0.02, 220); } },
     stroke: function () { if (can('stroke', 380)) tone(300 + Math.random() * 120, 0.09, 'sine', 0.04, 0, 540); },
     dash: function () { if (can('dash', 150)) { noise(0.2, 0.22, 3400, 500, 0, 1); tone(160, 0.2, 'sine', 0.08, 0, 640); } },
+    meow: function () { if (can('meow', 800)) { tone(520, 0.22, 'triangle', 0.07, 0, 780); tone(780, 0.24, 'triangle', 0.06, 0.2, 470); } },
     ready: function () { if (can('ready', 300)) { tone(660, 0.07, 'sine', 0.04); tone(990, 0.09, 'sine', 0.04, 0.07); } },
     climb: function () { if (can('climb', 300)) { noise(0.3, 0.22, 2200, 700, 0, 0.8); tone(240, 0.18, 'triangle', 0.08, 0, 520); } },
     pull: function (toHigh) {
@@ -830,6 +831,7 @@ class Level extends Phaser.Scene {
     this.flagX.forEach(function (x) { flag(this, x, 0x52b788); }, this);
     this.goalX = colx(LEVEL.goal.s, LEVEL.goal.c) + 12;
     flag(this, this.goalX, 0xffd60a);
+    this.buildStory();
 
     this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else birdInit(o); return o; });
     this.crabG = this.add.graphics().setDepth(1.45);
@@ -1059,6 +1061,7 @@ class Level extends Phaser.Scene {
       this.timerText.setText(Math.floor(tt / 60) + ':' + ('0' + Math.floor(tt % 60)).slice(-2) + '.' + Math.round((tt % 1) * 10));
     }
     this.updateDecor(time);
+    this.drawCat(time);
     this.drawTraps(time);
     this.drawDash(time);
     this.drawSkin(time);
@@ -1530,6 +1533,48 @@ class Level extends Phaser.Scene {
     }
     this.drawHitboxes();
     return false;
+  }
+
+  // nota: historia del gato, cartel, huellas mojadas y el gato junto a la meta (todo es decoracion, no afecta al juego)
+  buildStory() {
+    const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
+    this.catG = this.add.graphics().setDepth(2.6); this.catSeen = false; this.catMeowed = false;
+    this.catX = st.cat ? this.goalX - 46 : null;
+    st.prints.forEach(function (p, i) {
+      const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 6 : -6), y = GY + 9 + (i % 2 ? 4 : -2);
+      g.fillStyle(0xbfd6e6, 0.7); g.fillEllipse(x, y, 7, 5);   // nota: almohadilla
+      [[-4, -4], [-1.5, -5.5], [1.5, -5.5], [4, -4]].forEach(function (t) { g.fillCircle(x + t[0] + 1, y + t[1] + 1.5, 1.4); });
+    });
+    if (st.poster) {
+      const x = colx(st.poster.s, st.poster.c) + T / 2, y = GY - 190;
+      g.fillStyle(0x000000, 0.35); g.fillRect(x - 21, y - 25, 44, 56);
+      g.fillStyle(0xd9c9a3, 0.95); g.fillRect(x - 22, y - 28, 44, 56);
+      g.fillStyle(0xb89f6a, 1); g.fillRect(x - 22, y - 28, 44, 5);
+      g.fillStyle(0x2b2118, 1); g.fillEllipse(x, y + 4, 18, 20); g.fillCircle(x, y - 8, 8);   // nota: silueta del gato
+      g.fillTriangle(x - 8, y - 12, x - 4, y - 20, x - 1, y - 12); g.fillTriangle(x + 8, y - 12, x + 4, y - 20, x + 1, y - 12);
+      g.lineStyle(3, 0x2b2118, 1); g.beginPath(); g.moveTo(x + 8, y + 10); g.lineTo(x + 16, y + 6); g.lineTo(x + 17, y - 2); g.strokePath();
+      g.fillStyle(0xd0d34a, 1); g.fillCircle(x - 3, y - 9, 1.5); g.fillCircle(x + 3, y - 9, 1.5);
+      g.fillStyle(0xc0392b, 1); g.fillCircle(x, y - 31, 3);   // nota: tachuela
+      const q = this.add.text(x, y + 19, '?', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#7a2a20' }).setOrigin(0.5).setDepth(0.96);
+    }
+  }
+
+  drawCat(time) {
+    const g = this.catG; g.clear(); if (this.catX === null) return;
+    const px = this.player.x, d = this.catX - px, near = Math.abs(d) < 170, up = !!this.done, x = this.catX, y = GY;
+    if (near && !this.catSeen) { this.catSeen = true; SFX.meow(); log('cat_seen', {}); }
+    if (up && !this.catMeowed) { this.catMeowed = true; SFX.meow(); }
+    const face = px < x ? -1 : 1, sw = Math.sin(time / (up ? 160 : 520)) * (up ? 9 : 5), h = up ? 6 : 0;
+    g.fillStyle(0x070b10, 1);
+    g.fillEllipse(x, y - 12 - h / 2, 22, 26 + h);                          // cuerpo
+    g.fillCircle(x + face * 2, y - 30 - h, 9);                              // cabeza
+    g.fillTriangle(x + face * 2 - 8, y - 34 - h, x + face * 2 - 5, y - 44 - h, x + face * 2 - 1, y - 36 - h);
+    g.fillTriangle(x + face * 2 + 8, y - 34 - h, x + face * 2 + 5, y - 44 - h, x + face * 2 + 1, y - 36 - h);
+    g.lineStyle(4, 0x070b10, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // cola que se mece
+    g.lineTo(x - face * 18, y - 10 - h); g.lineTo(x - face * 20 + sw * 0.4, y - 22 - h - (up ? 8 : 0)); g.lineTo(x - face * 16 + sw, y - 30 - h - (up ? 10 : 0)); g.strokePath();
+    const blink = !up && Math.floor(time / 2600) % 7 === 0 && (time % 2600) < 130;
+    if (!blink) { g.fillStyle(0xe3f06a, 1); g.fillCircle(x + face * 2 - 3.5, y - 31 - h, 1.9); g.fillCircle(x + face * 2 + 3.5, y - 31 - h, 1.9); g.fillStyle(0x070b10, 1); g.fillRect(x + face * 2 - 4, y - 33 - h, 1, 4); g.fillRect(x + face * 2 + 3, y - 33 - h, 1, 4); }
+    g.fillStyle(0xe3f06a, 0.1); g.fillCircle(x + face * 2, y - 31 - h, 15);
   }
 
   // nota: icono del dash junto a la vida, se llena mientras recarga y brilla cuando esta listo
