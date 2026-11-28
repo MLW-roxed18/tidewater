@@ -961,6 +961,7 @@ class Level extends Phaser.Scene {
     this.dashT = 0; this.dashCd = 0; this.dashSafe = 0; this.dashDir = 1; this.dashFlash = 0;
     { const tb = document.getElementById('t-dash'); if (tb) tb.style.display = DASH_ON ? '' : 'none'; }
     this.dashG = this.add.graphics().setScrollFactor(0).setDepth(10);
+    this.tideG = this.add.graphics().setScrollFactor(0).setDepth(10); this.tideA = 0; this.tideLv = 0; this.tideRate = 0;   // nota: medidor de agua fijo en pantalla, solo aparece cerca de un tapon
     this.dashTxt = this.add.text(48, 80, '', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '13px', color: '#cfe8ff' }).setScrollFactor(0).setDepth(10).setVisible(false);
     this.dashUsed = false; this.dashTeachAlpha = 0;
     this.jumpWas = false;
@@ -1014,6 +1015,31 @@ class Level extends Phaser.Scene {
         gg.fillStyle(0xdff1ff, 0.95); gg.fillTriangle(gx - 7, top, gx - 1, top - 4, gx - 1, top + 4);          // nota: marca de nivel alto
         gg.fillTriangle(gx - 7, GY - 4, gx - 1, GY - 8, gx - 1, GY);                                         // nota: marca de nivel bajo
       }, this);
+    }
+    // nota: medidor de agua fuera del mundo (esquina de la pantalla, sin texto). Aparece al acercarse a un tapon y muestra el nivel del agua en ese punto y si sube o baja, para ver cuanto tarda
+    if (this.tideG) {
+      const tg = this.tideG; tg.clear();
+      let np = null, nd = 5 * T;
+      if (!this.dead && !this.done) this.plugObjs.forEach(function (p) { const dd = Math.abs(this.player.x - p.cx); if (dd < nd) { nd = dd; np = p; } }, this);
+      this.tideA += ((np ? 1 : 0) - this.tideA) * Math.min(1, dt * 6);
+      if (np) {
+        const lv = Phaser.Math.Clamp(this.lvlAt(np.cx), 0, 1);
+        this.tideRate += (((lv - this.tideLv) / Math.max(dt, 0.001)) - this.tideRate) * Math.min(1, dt * 8);
+        this.tideLv = lv;
+      }
+      if (this.tideA > 0.02) {
+        const A = this.tideA, bx = this.cameras.main.width - 34, by = 64, bw = 16, bh = 120, fh = this.tideLv * bh, r = this.tideRate;
+        tg.fillStyle(0x06121a, 0.6 * A); tg.fillRoundedRect(bx - 10, by - 12, bw + 20, bh + 24, 8);
+        tg.fillStyle(0x16313f, 0.9 * A); tg.fillRect(bx, by, bw, bh);
+        tg.fillStyle(this.tideLv > 0.85 ? 0xffd166 : 0x58b4e8, 0.95 * A); tg.fillRect(bx + 1, by + bh - fh, bw - 2, fh);
+        tg.lineStyle(1.5, 0xdff1ff, 0.85 * A); tg.strokeRect(bx, by, bw, bh);
+        tg.fillStyle(0xdff1ff, 0.9 * A); tg.fillRect(bx - 5, by - 1, 5, 2); tg.fillRect(bx - 5, by + bh - 1, 5, 2);   // nota: marcas de nivel alto y bajo
+        if (Math.abs(r) > 0.03) {   // nota: flecha que pulsa mientras el agua sube (arriba) o baja (abajo)
+          const up = r > 0, pul = 0.6 + 0.4 * Math.sin(time / 160), ax = bx + bw / 2, ay = up ? by - 5 : by + bh + 5, dy = up ? -1 : 1;
+          tg.fillStyle(up ? 0x7dd3fc : 0xffb4a2, pul * A);
+          tg.fillTriangle(ax - 6, ay, ax + 6, ay, ax, ay + dy * 8);
+        }
+      }
     }
     const wg = this.waterG; wg.clear();
     this.waveG.clear(); this.foamG.clear();
