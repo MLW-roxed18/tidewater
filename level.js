@@ -7,6 +7,7 @@
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
+// opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
 // P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
 
@@ -41,10 +42,10 @@ const LEVEL_DEFS = {
       ground: 'F#P#W#############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
     }
   },
-  // nota: borrador del nivel 3, la zona final empieza con agua alta y el tiburon esta encendido
+  // nota: nivel 3, la zona final empieza con agua alta, el tiburon persigue y el jugador puede hacer dash bajo el agua
   level3: {
     startHigh: [false, false, true],
-    shark: true,
+    shark: true, chase: true, dash: true,
     map: {
       //        123456789012345678 123456789012345678 123456789012345678
       ceil:   'T.......T.........|..................|........T.....vvv.',
@@ -117,7 +118,7 @@ function buildLevel(def) {
   if (!L.gem) throw new Error('level.js: falta la gema (G) en la fila ground');
   if (L.walls.length !== 2) throw new Error('level.js: cada nivel necesita exactamente 2 paredes (W) y tiene ' + L.walls.length);
   if (L.pipes.length !== 3) throw new Error('level.js: cada nivel necesita exactamente 3 tubos (T) y tiene ' + L.pipes.length);
-  L.startHigh = def.startHigh; L.shark = !!def.shark;
+  L.startHigh = def.startHigh; L.shark = !!def.shark; L.chase = !!def.chase; L.dash = !!def.dash;
   return L;
 }
 

@@ -28,6 +28,11 @@ let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level
 const SHARK_DEN = { s: 2, c: 7 };
 // nota: trampas del nivel 2, tiempos en segundos (la reja y la oleada se arman en level.js con la fila trap)
 const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GATE_UP_Y = GY - 150;
+// nota: dash bajo el agua (solo en niveles con dash: true) y tiburon que persigue, tiempos en segundos
+const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // nota: velocidad, duracion, recarga y gracia despues de terminar
+const CHASE_V = 165, CHASE_FAST = 225, TELE_T = 0.45, BITE_T = 0.32, BITE_V = 560, TELE_RANGE = 190, CHASE_REST = 0.9;
+const DASH_KEYS = { dx: 'X', dz: 'Z', dk: 'K', dl: 'L', dc: 'C', dsh: 'SHIFT' };   // nota: shift se atora con otras teclas en muchos teclados, por eso hay varias
+let DASH_ON = false, CHASE_ON = false;
 const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
 
 let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES, GATES, SURGES;
@@ -172,6 +177,8 @@ const SFX = (function () {
     land: function () { if (can('land', 120)) noise(0.09, 0.14, 520, 160, 0, 0.8); },
     splash: function () { if (can('splash', 250)) { noise(0.38, 0.28, 2600, 500, 0, 0.8); tone(520, 0.14, 'sine', 0.06, 0.02, 220); } },
     stroke: function () { if (can('stroke', 380)) tone(300 + Math.random() * 120, 0.09, 'sine', 0.04, 0, 540); },
+    dash: function () { if (can('dash', 150)) { noise(0.2, 0.22, 3400, 500, 0, 1); tone(160, 0.2, 'sine', 0.08, 0, 640); } },
+    ready: function () { if (can('ready', 300)) { tone(660, 0.07, 'sine', 0.04); tone(990, 0.09, 'sine', 0.04, 0.07); } },
     climb: function () { if (can('climb', 300)) { noise(0.3, 0.22, 2200, 700, 0, 0.8); tone(240, 0.18, 'triangle', 0.08, 0, 520); } },
     pull: function (toHigh) {
       tone(190, 0.07, 'square', 0.09, 0, 120);
@@ -216,7 +223,7 @@ function applyLevel(id) {
   SC = LEVEL.secCols; NSEC = LEVEL.sections; LW = SC * NSEC * T;
   PITS = LEVEL.pits; CEIL_SPIKES = LEVEL.ceil; CEIL_SOLIDS = LEVEL.ceil; ENEMIES = LEVEL.enemies;
   WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes; GATES = LEVEL.gates; SURGES = LEVEL.surges;
-  SHARK_ON = LEVEL.shark;
+  SHARK_ON = LEVEL.shark; DASH_ON = LEVEL.dash; CHASE_ON = LEVEL.chase;
   ZB = [0, colx(WALLS[0].s, WALLS[0].c) + T / 2, colx(WALLS[1].s, WALLS[1].c) + T / 2, LW];
   PLUGS.forEach(function (p) { p.z = zoneOf(colx(p.s, p.c) + T / 2); });
 }
@@ -240,17 +247,17 @@ function log(type, data) {
   }
 }
 
-const TOUCH = { left: false, right: false, jump: false, pull: false };
+const TOUCH = { left: false, right: false, jump: false, pull: false, dash: false };
 function bindTouch() {
   if (!('ontouchstart' in window) && !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
   const kh = document.getElementById('keys'); if (kh) kh.style.display = 'none';
   const box = document.getElementById('touch');
   box.style.display = 'flex';
-  [['t-left', 'left'], ['t-right', 'right'], ['t-jump', 'jump'], ['t-pull', 'pull']].forEach(function (p) {
-    const el = document.getElementById(p[0]);
+  [['t-left', 'left'], ['t-right', 'right'], ['t-jump', 'jump'], ['t-pull', 'pull'], ['t-dash', 'dash']].forEach(function (p) {
+    const el = document.getElementById(p[0]); if (!el) return;
     el.addEventListener('pointerdown', function (e) { e.preventDefault(); TOUCH[p[1]] = true; });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-      el.addEventListener(ev, function () { if (p[1] !== 'pull') TOUCH[p[1]] = false; });
+      el.addEventListener(ev, function () { if (p[1] !== 'pull' && p[1] !== 'dash') TOUCH[p[1]] = false; });
     });
   });
 }
@@ -281,8 +288,8 @@ function rumble(ms, mag) {
 // nota: botones 0 a, 1 b, 2 x, 3 y, 8 select, 9 start
 const PADUI = {
   active: false, type: 'xbox', prev: [], blockUntil: 0, hooks: null, badges: [],
-  GL: { xbox: { confirm: 'A', back: 'B', pull: 'X', restart: 'Y', menu: 'MENU', view: 'VIEW' },
-        ps: { confirm: '\u2715', back: '\u25CB', pull: '\u25A1', restart: '\u25B3', menu: 'OPT', view: 'SHARE' } },
+  GL: { xbox: { confirm: 'A', back: 'B', pull: 'X', restart: 'Y', menu: 'MENU', view: 'VIEW', dash: 'RB' },
+        ps: { confirm: '\u2715', back: '\u25CB', pull: '\u25A1', restart: '\u25B3', menu: 'OPT', view: 'SHARE', dash: 'R1' } },
   COL: { xbox: { confirm: '#2ea043', back: '#d1343b', pull: '#2f6fe0', restart: '#c99a10', menu: '#4b5563', view: '#4b5563' },
          ps: { confirm: '#4f8ff7', back: '#e0505a', pull: '#d96aa0', restart: '#2fb36a', menu: '#4b5563', view: '#4b5563' } },
   glyph: function (k) { return this.GL[this.type][k]; },
@@ -827,7 +834,7 @@ class Level extends Phaser.Scene {
     this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else birdInit(o); return o; });
     this.crabG = this.add.graphics().setDepth(1.45);
     this.enG = this.add.graphics().setDepth(4);
-    this.shark = { dx: colx(SHARK_DEN.s, SHARK_DEN.c) + T / 2, x: 0, y: 0, d: 1, st: 'hide', tm: 0, cd: 3 };
+    this.shark = { dx: colx(SHARK_DEN.s, SHARK_DEN.c) + T / 2, x: 0, y: 0, d: 1, st: 'hide', tm: 0, cd: 3, rest: 0, a: 1 };
     if (!document.body.classList.contains('color')) {
       if (!this.textures.exists('lamp')) {
         const tex = this.textures.createCanvas('lamp', 512, 512), cx = tex.getContext(), gr = cx.createRadialGradient(256, 256, 0, 256, 256, 256);
@@ -872,6 +879,11 @@ class Level extends Phaser.Scene {
     this.dbgG = null;
     kb.on('keydown-H', function () { setHit(!SHOW_HIT); });
     this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', up: 'UP', w: 'W', space: 'SPACE', e: 'E', down: 'DOWN', s: 'S', r: 'R', m: 'M' });
+    this.dashKeys = DASH_ON ? kb.addKeys(DASH_KEYS) : null;
+    this.dashT = 0; this.dashCd = 0; this.dashSafe = 0; this.dashDir = 1; this.dashFlash = 0;
+    { const tb = document.getElementById('t-dash'); if (tb) tb.style.display = DASH_ON ? '' : 'none'; }
+    this.dashG = this.add.graphics().setScrollFactor(0).setDepth(10);
+    this.dashTxt = this.add.text(48, 80, '', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '13px', color: '#cfe8ff' }).setScrollFactor(0).setDepth(10).setVisible(false);
     this.jumpWas = false;
 
     log('session_start', { ua: navigator.userAgent.slice(0, 80), warn: WARN, sound: SFX.available, look: document.body.classList.contains('color') ? 'color' : 'tragic' });
@@ -1048,6 +1060,7 @@ class Level extends Phaser.Scene {
     }
     this.updateDecor(time);
     this.drawTraps(time);
+    this.drawDash(time);
     this.drawSkin(time);
     const PAD = this.readPad();
     if (Phaser.Input.Keyboard.JustDown(this.keys.m)) SFX.toggle();
@@ -1087,6 +1100,28 @@ class Level extends Phaser.Scene {
     if (floating) {
       b.setVelocityY(Phaser.Math.Clamp((surf - 3 + 10 * (1 - pLvl) - b.bottom) * 8, -180, 180));
       this.coyote = 0;
+    }
+
+    // nota: dash bajo el agua, empuje corto en la direccion que se mira, con recarga y un instante sin dano del tiburon
+    if (DASH_ON) {
+      const dk = this.dashKeys, JD = Phaser.Input.Keyboard.JustDown;
+      const dashPress = JD(dk.dx) || JD(dk.dz) || JD(dk.dk) || JD(dk.dl) || JD(dk.dc) || JD(dk.dsh) || TOUCH.dash || PAD.dash;
+      TOUCH.dash = false;
+      const wasCd = this.dashCd;
+      if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+      if (wasCd > 0 && this.dashCd === 0) { this.dashFlash = time + 450; SFX.ready(); }
+      if (dashPress && this.dashT <= 0 && this.dashCd <= 0 && floating && !this.climb && time >= this.knockUntil) {
+        this.dashT = DASH_T; this.dashCd = DASH_CD; this.dashDir = dir || this.facing || 1; this.facing = this.dashDir;
+        this.dashSafe = time + DASH_T * 1000 + DASH_SAFE * 1000;
+        SFX.dash(); rumble(60, 0.25); log('dash', { section: sec + 1, x: Math.round(this.player.x) });
+        this.burst(this.player.x, surf, 0xdff1ff, 8, 60, -20);
+      }
+      if (this.dashT > 0) {
+        this.dashT -= dt;
+        b.setVelocityX(this.dashDir * DASH_V); this.inputDir = this.dashDir;
+        if (this.dashT > 0 && Math.random() < 0.9) this.burst(this.player.x - this.dashDir * 14, this.player.y + 8, 0xdff1ff, 1, 20, -6);
+        if (!floating) this.dashT = 0;
+      }
     }
 
     let wallNear = null;
@@ -1211,7 +1246,7 @@ class Level extends Phaser.Scene {
   }
 
   readPad() {
-    const P = { left: false, right: false, jump: false, pull: false, restart: false, ok: false, lEdge: false, rEdge: false };
+    const P = { left: false, right: false, jump: false, pull: false, dash: false, restart: false, ok: false, lEdge: false, rEdge: false };
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp = null;
     for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
@@ -1222,14 +1257,15 @@ class Level extends Phaser.Scene {
       P.left = ax < -0.35 || bt(14); P.right = ax > 0.35 || bt(15);
       P.jump = bt(0) || bt(12);
       cur.pull = bt(2) || bt(1) || bt(13) || ay > 0.7;
+      cur.dash = bt(5) || bt(7) || bt(4) || bt(6);   // nota: RB, RT, LB o LT (los gatillos llegan como botones 6 y 7)
       cur.restart = bt(3); cur.ok = bt(0); cur.l = P.left; cur.r = P.right;
-      P.pull = cur.pull && !prev.pull; P.restart = cur.restart && !prev.restart; P.ok = cur.ok && !prev.ok;
+      P.pull = cur.pull && !prev.pull; P.dash = cur.dash && !prev.dash; P.restart = cur.restart && !prev.restart; P.ok = cur.ok && !prev.ok;
       P.lEdge = cur.l && !prev.l; P.rEdge = cur.r && !prev.r;
-      if (performance.now() < PADUI.blockUntil) { P.pull = P.restart = P.ok = P.jump = false; }   // ojo: ignora el boton que cerro el menu
+      if (performance.now() < PADUI.blockUntil) { P.pull = P.restart = P.ok = P.jump = P.dash = false; }   // ojo: ignora el boton que cerro el menu
       if (!this.padSeen) {
         this.padSeen = true;
         const kh = document.getElementById('keys');
-        if (kh) { kh.style.display = ''; kh.textContent += ' · 🎮 stick/d-pad move · A jump · X or B pull · Y restart · Start settings · Select mute'; }
+        if (kh) { kh.style.display = ''; kh.textContent += ' · 🎮 stick/d-pad move · A jump · X or B pull · RB/RT/LB/LT dash · Y restart · Start settings · Select mute'; }
       }
     }
     this.padPrev = cur;
@@ -1465,6 +1501,7 @@ class Level extends Phaser.Scene {
     }
     if (!SHARK_ON) { this.drawHitboxes(); return false; }
     const hi2 = this.lvlAt(den), swimNear = this.floatingNow && this.floatSec === 2 && Math.abs(this.player.x - den) < 520, sf = this.surfAt(den), depth = sf + 46;
+    if (CHASE_ON) return this.updateChase(dt, pb, sec, time, hit);
     if (hi2 < 0.85 && S.st !== 'hide') { S.st = 'hide'; S.cd = 3; }
     S.tm -= dt;
     if (S.st === 'hide') { if (hi2 > 0.85 && swimNear) S.cd -= dt; if (S.cd <= 0) { S.st = 'stalk'; S.x = den; S.y = GY - 4; S.tm = 2.2; SFX.stroke(); } }
@@ -1490,6 +1527,83 @@ class Level extends Phaser.Scene {
       G.fillStyle(0xdfe8ee, 1); G.fillCircle(x + d * 18, y - 3, 2);
       if (lunge) { for (let t = 0; t < 4; t++) G.fillTriangle(x + d * (14 + t * 4), y + 5, x + d * (17 + t * 4), y + 5, x + d * (15.5 + t * 4), y + 11); }
       if (lunge && y < sf + 30 && hit(x, y, 60, 26)) { this.die('shark', sec); return true; }
+    }
+    this.drawHitboxes();
+    return false;
+  }
+
+  // nota: icono del dash junto a la vida, se llena mientras recarga y brilla cuando esta listo
+  drawDash(time) {
+    const g = this.dashG, t = this.dashTxt; g.clear();
+    if (!DASH_ON) { t.setVisible(false); return; }
+    const cx = 28, cy = 84, r = 13, wet = this.floatingNow, cd = this.dashCd, ready = cd <= 0;
+    const key = PADUI.active ? PADUI.glyph('dash') : 'X';
+    if (this.dashLabelUntil === undefined) this.dashLabelUntil = time + 7000;   // nota: el nombre de la tecla se ve los primeros 7 s
+    t.setText('Dash  ' + key).setVisible(time < this.dashLabelUntil);
+    g.fillStyle(0x06121a, 0.6); g.fillCircle(cx, cy, r + 3);
+    const lit = ready && wet, col = ready ? (wet ? 0x58b4e8 : 0x4a6a80) : 0x7a8a96;
+    if (!ready) {
+      const p = 1 - cd / DASH_CD;
+      g.fillStyle(0x2a3b47, 1); g.fillCircle(cx, cy, r);
+      g.fillStyle(0x58b4e8, 0.9); g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p, false); g.closePath(); g.fillPath();
+      g.fillStyle(0x06121a, 1); g.fillCircle(cx, cy, r - 4);
+    } else { g.fillStyle(col, lit ? 0.35 : 0.2); g.fillCircle(cx, cy, r - 1); }
+    g.lineStyle(2, ready ? (lit ? 0xdff1ff : 0x6f8696) : 0x7a8a96, 1); g.strokeCircle(cx, cy, r);
+    const ac = ready ? (lit ? 0xffffff : 0x8ea2b0) : 0x8ea2b0;
+    g.fillStyle(ac, 1); g.fillTriangle(cx + 7, cy, cx + 1, cy - 5, cx + 1, cy + 5);
+    g.fillRect(cx - 7, cy - 1.5, 8, 3);
+    if (time < this.dashFlash) { const k = (this.dashFlash - time) / 450; g.lineStyle(3, 0xffffff, k); g.strokeCircle(cx, cy, r + 3 + (1 - k) * 8); }
+  }
+
+  // nota: tiburon que persigue, nada pegado a la superficie, avisa (aleta + aro + ojo rojo) y embiste; el dash lo esquiva
+  updateChase(dt, pb, sec, time, hit) {
+    const S = this.shark, den = S.dx, px = this.player.x, G = this.enG;
+    const sfAt = function (sc, x) { return sc.surfAt(x); };
+    const hiP = this.lvlAt(px), inZone = this.floatingNow && this.floatSec === SHARK_DEN.s && hiP > 0.6;
+    S.tm -= dt; S.rest -= dt;
+    if (S.st === 'hide') {
+      if (inZone) S.cd -= dt;
+      if (S.cd <= 0) { S.st = 'chase'; S.x = den; S.a = 1; S.rest = 0.8; S.dodged = false; SFX.stroke(); log('shark_appear', { section: sec + 1 }); }
+    } else {
+      const wl = this.lvlAt(S.x);
+      if (S.st !== 'fade' && wl < 0.4) { S.st = 'fade'; S.tm = 0.6; }   // nota: sin agua el tiburon se hunde y se va
+      if (S.st === 'fade') { S.a = Math.max(0, S.tm / 0.6); if (S.tm <= 0) { S.st = 'hide'; S.cd = 2; S.a = 1; } }
+      else if (S.st === 'chase') {
+        const dist = Math.abs(px - S.x); S.d = px > S.x ? 1 : -1;
+        const v = CHASE_V + (CHASE_FAST - CHASE_V) * Phaser.Math.Clamp((dist - 200) / 200, 0, 1);
+        S.x += S.d * Math.min(v * dt, dist);
+        if (this.floatingNow && dist < TELE_RANGE && S.rest <= 0) { S.st = 'tele'; S.tm = TELE_T; S.d = px > S.x ? 1 : -1; S.dodged = false; SFX.warn(); this.alertT = time + 400; }
+      } else if (S.st === 'tele') {
+        S.x += S.d * 30 * dt;
+        if (S.tm <= 0) { S.st = 'bite'; S.tm = BITE_T; SFX.splash(); this.burst(S.x, sfAt(this, S.x), 0x9ad0ff, 8, 70, -70); }
+      } else if (S.st === 'bite') {
+        S.x += S.d * BITE_V * dt;
+        if (S.tm <= 0) { S.st = 'chase'; S.rest = CHASE_REST; }
+      }
+    }
+    if (S.st === 'hide') { this.drawHitboxes(); return false; }
+    const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele', y = sf + 10 + (bite ? -4 : 0);
+    S.y = y;
+    const a = (S.st === 'chase' ? 0.8 : 1) * S.a;
+    if (tele) {   // nota: aro blanco en la superficie y ojo rojo, la senal de que viene la embestida
+      const k = 1 - S.tm / TELE_T;
+      G.lineStyle(2, 0xffffff, 0.35 + 0.5 * k); G.strokeEllipse(x, sf + 1, 90 + k * 30, 10 + k * 4);
+      G.lineStyle(2, 0xff5a5a, 0.5 + 0.4 * Math.sin(time / 40)); G.strokeEllipse(x + d * 60, sf + 1, 36 + (1 - k) * 28, 6);
+    }
+    G.fillStyle(0x070b10, a);
+    G.fillEllipse(x, y, 64, 22); G.fillTriangle(x - d * 28, y, x - d * 48, y - 14, x - d * 48, y + 14);
+    G.fillTriangle(x - d * 6, y - 8, x + d * 10, y - 8, x - d * 2, y - (S.st === 'chase' || tele ? 28 : 22));
+    G.fillTriangle(x + d * 4, y + 8, x + d * 16, y + 8, x + d * 4, y + 20);
+    if (S.st === 'chase' || tele) { G.fillStyle(0x070b10, S.a); G.fillTriangle(x - d * 6, sf + 2, x + d * 10, sf + 2, x - d * 2, sf - 18); }
+    G.fillStyle(tele ? 0xff5a5a : 0xdfe8ee, S.a); G.fillCircle(x + d * 18, y - 3, tele ? 3 : 2);
+    if (bite) { G.fillStyle(0xdfe8ee, 1); for (let t = 0; t < 4; t++) G.fillTriangle(x + d * (14 + t * 4), y + 5, x + d * (17 + t * 4), y + 5, x + d * (15.5 + t * 4), y + 11); }
+    if (bite && this.floatingNow) {
+      const hitS = hit(x + d * 10, sf + 10, 74, 40);
+      if (hitS) {
+        if (this.dashT > 0 || time < this.dashSafe) {
+          if (!S.dodged) { S.dodged = true; this.burst(this.player.x, sf, 0xffffff, 8, 70, -30); log('shark_dodge', { section: sec + 1 }); }
+        } else if (!S.dodged && this.hurt('shark', sec, time, x)) return true;   // nota: si ya esquivo esta embestida, no le pega al terminar el dash
+      }
     }
     this.drawHitboxes();
     return false;
@@ -1597,7 +1711,7 @@ class Level extends Phaser.Scene {
 
   resetEnemies() {
     this.en.forEach(function (e) { e.x = e.x0 + 20; e.dir = 1; e.st = 'fly'; e.tm = 2 + Math.random() * 2; e.y = 0; if (e.t === 'crab') crabInit(e); else birdInit(e); });
-    Object.assign(this.shark, { st: 'hide', cd: 3, tm: 0, splashed: false });
+    Object.assign(this.shark, { st: 'hide', cd: CHASE_ON ? 1.2 : 3, tm: 0, splashed: false, rest: 0, a: 1 });
   }
 
   damageBox() {   // nota: la caja de dano sigue al dibujo
@@ -1664,7 +1778,7 @@ class Level extends Phaser.Scene {
 
   respawn() {
     document.body.classList.remove('dead');
-    this.resetEnemies(); this.resetTraps();
+    this.resetEnemies(); this.resetTraps(); this.dashT = 0; this.dashCd = 0; this.dashSafe = 0;
     // nota: vuelve a la ultima bandera y reinicia el agua
     for (let z = 0; z < NZ; z++) {
       if (ZB[z + 1] > this.flagX[this.checkpoint]) {

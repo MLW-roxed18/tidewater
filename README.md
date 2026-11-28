@@ -12,6 +12,7 @@ Open a terminal in this folder and run `npx serve .`, then open the address it s
 - Move: arrow keys or A / D
 - Jump: up, W or space
 - Pull a plug: E (or down / S)
+- Dash (Level 3, underwater only): X, Z, K, L, C or Shift. Gamepad: RB, RT, LB or LT. Touch: the wave button.
 - Restart: R
 - Settings: gear button or Esc. There you can turn on a timer.
 

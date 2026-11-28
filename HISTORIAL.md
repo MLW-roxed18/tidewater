@@ -66,3 +66,11 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - Water surge: stepping on the blue plate (col 16) starts a charge ring above the vent (col 17). After 1.2 s (`SURGE_CHARGE`) the vent floods the zone for 1.6 s (`SURGE_DUR`, `SURGE_Q`), and the ceiling spikes above it blink during the charge. The player has to keep moving to get out of the tunnel before the water floats them into the spikes.
 - The crab was removed from Level 2. The first wall moved to column 5 so the player lands before the gate plate.
 - New events: `trap_trigger` (`kind`: gate or surge), `surge_erupt`. New death causes: `gate` and `surge_spikes`.
+
+## Changes for Activity 05, step 6 (v2)
+- Level 3 now has `chase: true` and `dash: true` in `level.js`. Tutorial and Level 2 do not change.
+- Underwater dash: only while swimming. It pushes the player 0.2 s at 560 px/s (`DASH_V`, `DASH_T`) and then recharges for 2.2 s (`DASH_CD`). The icon under the health bar fills while it recharges, flashes when it is ready and is dim when the player is not in the water.
+- Keys: X, Z, K, L, C and Shift all work (`DASH_KEYS`). Shift alone did not work for the player because many keyboards drop Shift when arrows and jump are held together. Gamepad: RB, RT, LB, LT. Touch: a new button.
+- Chasing shark: it appears 1.2 s after the player swims in the flooded zone and follows at 165 px/s (up to 225 when far). When it gets within 190 px it warns for 0.45 s (white ring on the surface, red eye, two beeps) and then lunges for 0.32 s. A bite takes 1 hp, so two bites kill. It sinks and leaves when the water drops under 40%.
+- The dash and the 0.12 s after it cannot be bitten, and a dodged lunge cannot hurt anymore.
+- New events: `dash`, `shark_appear`, `shark_dodge`. The death/hurt cause is `shark`.
