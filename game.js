@@ -18,7 +18,7 @@ const T = 40, W = 960, H = 540, GY = 440;
 let SC, NSEC, LW;
 const HIGH_H = 3 * T, LOW_H = 3;
 const WALL_H = HIGH_H + 36;
-const CLIMB_MAX = 50;
+const CLIMB_MAX = 58;
 const PW = 28, PH = 36;
 const SPIKE_H = 26;
 // nota: diseno de la mina guardado para otro lugar, drawMine(G, x, time) la dibuja y un hazard kind 'mine' la hace letal; apagada por ahora
@@ -823,7 +823,6 @@ class Level extends Phaser.Scene {
     this.gates = GATES.map(function (g) {
       const gx = colx(g.s, g.c), sol = addSolid(this, gx, 0, T, GY, 0x3a4550, 2.4).setVisible(false);
       sol.body.enable = false;
-      // nota: mina encadenada al piso justo bajo la reja, hay que saltarla (cadena MINE_CHAIN, bola de radio MINE_R)
       if (MINE_UNDER_GATE) this.hazards.push({ r: new Phaser.Geom.Rectangle(gx + T / 2 - MINE_R + 3, GY - MINE_CHAIN - MINE_R * 2 + 3, MINE_R * 2 - 6, MINE_R * 2 - 6), kind: 'mine' });
       return { s: g.s, x: gx, px: colx(g.s, g.pc) + T / 2, st: 'up', t: 0, bottom: GATE_UP_Y, armed: true, sol: sol, hz: hazardStyle() };
     }, this);
@@ -1229,7 +1228,8 @@ class Level extends Phaser.Scene {
       const self = this;
       WALLS.forEach(function (wl) {
         const wx = colx(wl.s, wl.c);
-        if (b.right > wx + 2 && b.left < wx + T - 2 && b.bottom > wallTop + 8) {
+        const cxp = (b.left + b.right) / 2;
+        if (cxp > wx + 4 && cxp < wx + T - 4 && b.bottom > wallTop + 16) {
           const fromLeft = (self.prevPX === undefined ? self.player.x : self.prevPX) < wx + T / 2;
           b.reset(fromLeft ? wx - PW / 2 - 1 : wx + T + PW / 2 + 1, self.player.y);
           self.dashT = 0;
@@ -1239,7 +1239,11 @@ class Level extends Phaser.Scene {
     this.prevPX = this.player.x;
     if (this.climb) {
       const c = this.climb, over = Math.abs(this.player.x - (c.wx + T / 2)) < 12;
-      if ((b.blocked.down && time > c.t0 + 150) || time > c.t0 + 900) { if (b.blocked.down) { this.squash = 0.7; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6); } this.climb = null; }
+      if (c.ladder) {   // nota: subida por el muro desde el piso para regresar a la zona anterior
+        dir = c.side; this.coyote = 0; this.buffer = 0; b.setVelocityY(-170);
+        if (b.bottom <= wallTop - 4) { c.ladder = false; c.t0 = time; b.setVelocityY(-150); }
+        else if (time > c.t0 + 3000) this.climb = null;
+      } else if ((b.blocked.down && time > c.t0 + 150) || time > c.t0 + 900) { if (b.blocked.down) { this.squash = 0.7; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6); } this.climb = null; }
       else if (!over) dir = c.side;
     }
     b.setVelocityX(time < this.knockUntil ? this.knockV : dir * SPEED);
@@ -1296,8 +1300,8 @@ class Level extends Phaser.Scene {
     if (floating && dir && !this.climb) {
       WALLS.forEach(function (wl) {
         const wx = colx(wl.s, wl.c);
-        if (dir > 0 && Math.abs(b.right - wx) < 6) wallNear = { wx: wx, side: 1 };
-        if (dir < 0 && Math.abs(b.left - (wx + T)) < 6) wallNear = { wx: wx, side: -1 };
+        if (dir > 0 && b.right > wx - 16 && b.right < wx + 6) wallNear = { wx: wx, side: 1 };
+        if (dir < 0 && b.left < wx + T + 16 && b.left > wx + T - 6) wallNear = { wx: wx, side: -1 };
       });
     }
     this.pushT = (wallNear && surf - wallTop <= CLIMB_MAX) ? this.pushT + dt : 0;
@@ -1311,11 +1315,28 @@ class Level extends Phaser.Scene {
       SFX.climb(); log('climb', { section: sec + 1 });
     }
 
+    // nota: regresar a la zona anterior: pegado al muro por su lado de abajo, con agua alta del otro lado, el jugador trepa por el muro como escalera
+    this.ladderT = this.ladderT || 0;
+    let ladderWall = null;
+    if (!this.climb && !floating && dir < 0 && b.blocked.down && !this.dead && time >= this.knockUntil) {
+      WALLS.forEach(function (wl) {
+        const wx = colx(wl.s, wl.c);
+        if (b.left < wx + T + 10 && b.left > wx + T - 6) { const lvO = this.lvlAt(wx - 8); if (WALL_H - HIGH_H * lvO <= CLIMB_MAX) ladderWall = wx; }
+      }, this);
+    }
+    this.ladderT = ladderWall !== null ? this.ladderT + dt : 0;
+    if (ladderWall !== null && this.ladderT > 0.25) {
+      this.climb = { wx: ladderWall, side: -1, t0: time, ladder: true };
+      this.ladderT = 0; this.facing = -1; this.coyote = 0; this.buffer = 0;
+      this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6);
+      SFX.climb(); log('climb', { section: sec + 1, back: true });
+    }
+
     const jumpDown = k.up.isDown || k.w.isDown || k.space.isDown || TOUCH.jump || PAD.jump;
     if (jumpDown && !this.jumpWas) this.buffer = BUFFER_S; else this.buffer -= dt;
     this.jumpWas = jumpDown;
     if (b.blocked.down || b.touching.down) this.coyote = COYOTE_S; else this.coyote -= dt;
-    if (this.buffer > 0 && this.coyote > 0 && !floating) {
+    if (this.buffer > 0 && this.coyote > 0 && !floating && !this.climb) {
       b.setVelocityY(JUMP_V); this.buffer = 0; this.coyote = 0;
       this.squash = -0.6; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 34, -6); SFX.jump();
     }
@@ -2159,7 +2180,7 @@ class Level extends Phaser.Scene {
     return false;
   }
 
-  // nota: mina con pinchos colgada de una cadena anclada al piso, se mece un poco
+  // nota: mina con pinchos colgada de una cadena anclada al piso, se mece un poco (guardada, apagada con MINE_UNDER_GATE)
   drawMine(G, mx, time) {
     const sway = Math.sin(time / 520) * 1.5, cx = mx + sway, cy = GY - MINE_CHAIN - MINE_R;
     G.fillStyle(0x040b10, 1); G.fillRect(mx - 9, GY - 3, 18, 3);
