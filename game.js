@@ -1294,15 +1294,18 @@ class Level extends Phaser.Scene {
     }
 
     let wallNear = null;
-    if (floating && dir && !this.climb) {
+    // nota: parado sobre una caja pegada a una torre tambien trepa solo, sin saltar; el alcance se mide desde los pies (en el agua, desde la superficie)
+    const wallReach = onCrate ? b.bottom - wallTop : surf - wallTop;
+    if ((floating || onCrate) && dir && !this.climb) {
+      const slack = onCrate ? 26 : 16;
       WALLS.forEach(function (wl) {
         const wx = colx(wl.s, wl.c);
-        if (dir > 0 && b.right > wx - 16 && b.right < wx + 6) wallNear = { wx: wx, side: 1 };
-        if (dir < 0 && b.left < wx + T + 16 && b.left > wx + T - 6) wallNear = { wx: wx, side: -1 };
+        if (dir > 0 && b.right > wx - slack && b.right < wx + 6) wallNear = { wx: wx, side: 1 };
+        if (dir < 0 && b.left < wx + T + slack && b.left > wx + T - 6) wallNear = { wx: wx, side: -1 };
       });
     }
-    this.pushT = (wallNear && surf - wallTop <= CLIMB_MAX) ? this.pushT + dt : 0;
-    if (wallNear && surf - wallTop <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
+    this.pushT = (wallNear && wallReach <= CLIMB_MAX) ? this.pushT + dt : 0;
+    if (wallNear && wallReach <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
       const rise = (b.bottom - wallTop) + 10;
       this.climb = { wx: wallNear.wx, side: wallNear.side, t0: time };
       b.setAllowGravity(true);
