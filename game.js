@@ -30,12 +30,13 @@ const SHARK_DEN = { s: 2, c: 7 };
 const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GATE_UP_Y = GY - 150;
 // nota: dash bajo el agua (solo en niveles con dash: true) y tiburon que persigue, tiempos en segundos
 const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // nota: velocidad, duracion, recarga y gracia despues de terminar
-const CHASE_V = 165, CHASE_FAST = 225, TELE_T = 0.45, BITE_T = 0.32, BITE_V = 560, TELE_RANGE = 190, CHASE_REST = 0.9;
+const CHASE_V = 148, CHASE_FAST = 205, TELE_T = 0.55, BITE_T = 0.30, BITE_V = 530, TELE_RANGE = 195, CHASE_REST = 1.15;
 const DASH_KEYS = { dx: 'X', dz: 'Z', dk: 'K', dl: 'L', dc: 'C', dsh: 'SHIFT' };   // nota: shift se atora con otras teclas en muchos teclados, por eso hay varias
 let DASH_ON = false, CHASE_ON = false;
 const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
 
 let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES, GATES, SURGES;
+let CRATES, WGATES, LINKS, TIMED_PLUGS, SEQ_PLUGS, SHARK_DENS;
 function plugStartsOpen(p) { return !START_HIGH[p.z] && !PLUG_START_CLOSED.some(function (q) { return q.s === p.s && q.c === p.c; }); }
 
 // nota: variante del experimento con ?cues=inconsistent
@@ -224,6 +225,9 @@ function applyLevel(id) {
   SC = LEVEL.secCols; NSEC = LEVEL.sections; LW = SC * NSEC * T;
   PITS = LEVEL.pits; CEIL_SPIKES = LEVEL.ceil; CEIL_SOLIDS = LEVEL.ceil; ENEMIES = LEVEL.enemies;
   WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes; GATES = LEVEL.gates; SURGES = LEVEL.surges;
+  CRATES = LEVEL.crates || []; WGATES = LEVEL.wgates || []; LINKS = LEVEL.links || [];
+  TIMED_PLUGS = LEVEL.timedPlugs || []; SEQ_PLUGS = LEVEL.seqPlugs || [];
+  SHARK_DENS = (LEVEL.sharkDens && LEVEL.sharkDens.length) ? LEVEL.sharkDens : [SHARK_DEN];
   SHARK_ON = LEVEL.shark; DASH_ON = LEVEL.dash; CHASE_ON = LEVEL.chase;
   ZB = [0, colx(WALLS[0].s, WALLS[0].c) + T / 2, colx(WALLS[1].s, WALLS[1].c) + T / 2, LW];
   PLUGS.forEach(function (p) { p.z = zoneOf(colx(p.s, p.c) + T / 2); });
@@ -341,9 +345,9 @@ const PADUI = {
 };
 
 const LEVELS = [
-  { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and get past the crab.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'Rusty gates and a flooding vent. Read the trap, then keep moving.', ready: true },
-  { id: 'level3', name: 'Level 3', desc: 'The flooded depths. Something is hunting in the water.', ready: true }
+  { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and follow the cat.', ready: true },
+  { id: 'level2', name: 'Level 2', desc: 'Sluice gates, floating crates and plug sequences. Time every flood.', ready: true },
+  { id: 'level3', name: 'Level 3', desc: 'The deep hunt. Dash past the shark and bring the cat home.', ready: true }
 ];
 let CURRENT_LEVEL = LEVELS[0];
 function loadProgress() { try { return JSON.parse(localStorage.getItem('tidewater_progress') || '{}'); } catch (e) { return {}; } }
@@ -355,11 +359,30 @@ function saveProgress(id, st) {
   } catch (e) {  }
 }
 function fmtTime(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-let toastTimer = null;
+let toastTimer = null, titleTimer = null;
 function showToast(txt) {
   const el = document.getElementById('toast'); if (!el) return;
   el.textContent = txt; el.classList.add('show'); clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+}
+// nota: cartel de titulo al entrar a cada nivel y texto de controles (#keys)
+function showLevelTitle(title, sub, delayMs) {
+  const el = document.getElementById('lvltitle'); if (!el) return;
+  el.querySelector('h2').textContent = title;
+  el.querySelector('p').textContent = sub || '';
+  el.classList.remove('show');
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(function () {
+    el.classList.add('show');
+    titleTimer = setTimeout(function () { el.classList.remove('show'); }, 2500);
+  }, delayMs || 150);
+}
+function updateKeysHint(padSeen) {
+  const kh = document.getElementById('keys'); if (!kh) return;
+  if ('ontouchstart' in window || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) { kh.style.display = 'none'; return; }
+  let txt = 'Move: A/D or \u2190/\u2192 \u00B7 Jump: W/\u2191/Space \u00B7 Pull: E/S/\u2193' + (DASH_ON ? ' \u00B7 Dash: X/Shift' : '') + ' \u00B7 R restart \u00B7 M mute \u00B7 Esc settings';
+  if (padSeen) txt += ' \u00B7 \uD83C\uDFAE Stick/D-pad move \u00B7 A jump \u00B7 X/B pull' + (DASH_ON ? ' \u00B7 RB/RT dash' : '') + ' \u00B7 Y restart';
+  kh.style.display = ''; kh.textContent = txt;
 }
 
 // nota: pantalla final con la pregunta de si el nivel fue justo
@@ -815,10 +838,38 @@ class Level extends Phaser.Scene {
     this.pullAt = -9999; this.pullPlug = null; this.deadSince = 0; this.squash = 0; this.bounce = 0; this.wasGrounded = true; this.lastVy = 0; this.lastDust = 0; this.lead = 0;
 
     this.plugG = this.add.graphics().setDepth(3.5);
+    this.linkPulses = []; this.seqNext = 1; this.seqDone = false; this.seqFailAt = 0;
     PLUGS.forEach(function (p) {
       const cx = colx(p.s, p.c) + T / 2;
       const hint = this.add.circle(cx, GY - 45, 9, 0x2f80ed, 0.35).setStrokeStyle(3, 0xbfe3ff).setDepth(6).setVisible(false);
-      this.plugObjs.push({ s: p.s, z: p.z, cx: cx, c: p.c, hint: hint, by: GY - 15, open: plugStartsOpen(p), lock: 0, lockDur: 1 });
+      const td = TIMED_PLUGS.filter(function (tp) { return tp.s === p.s && tp.c === p.c; })[0];
+      let sq = 0;
+      SEQ_PLUGS.forEach(function (sp, idx) { if (sp[0] === p.s && sp[1] === p.c) sq = idx + 1; });
+      const open = plugStartsOpen(p);
+      this.plugObjs.push({
+        s: p.s, z: p.z, cx: cx, c: p.c, hint: hint, by: GY - 15, open: open, lock: 0, lockDur: 1,
+        timedDur: td ? td.dur : 0, timedEnd: (!open && td) ? this.time.now + td.dur * 1000 : 0, lastTick: 0,
+        seqIdx: sq, linkPartner: null
+      });
+    }, this);
+    LINKS.forEach(function (lk) {
+      const findP = function (s, c) { return this.plugObjs.filter(function (o) { return o.s === s && o.c === c; })[0]; }.bind(this);
+      const a = findP(lk[0], lk[1]), b = findP(lk[2], lk[3]);
+      if (a && b) { a.linkPartner = b; b.linkPartner = a; }
+    }, this);
+
+    // nota: cajas flotantes y compuertas que responden al nivel del agua
+    this.objG = this.add.graphics().setDepth(2.95);
+    this.crates = CRATES.map(function (cr) {
+      const cx = colx(cr.s, cr.c) + T / 2, w = 36, h = 32;
+      const rect = this.add.rectangle(cx, GY - h / 2, w, h, 0x7c5836).setDepth(2.9).setAlpha(0);
+      this.physics.add.existing(rect);
+      rect.body.setAllowGravity(false).setImmovable(true).setSize(w, h);
+      return { s: cr.s, c: cr.c, x: cx, w: w, h: h, z: zoneOf(cx), rect: rect, bob: Math.random() * 6 };
+    }, this);
+    this.wgates = WGATES.map(function (wg) {
+      const gx = colx(wg.s, wg.c), sol = addSolid(this, gx, 0, T, GY, 0x3a4550, 2.4).setVisible(false);
+      return { s: wg.s, c: wg.c, x: gx, z: zoneOf(gx + T / 2), open: 0, bottom: GY, wasOpen: false, sol: sol };
     }, this);
 
     this.gaugeG = this.add.graphics().setDepth(2.9);
@@ -849,21 +900,18 @@ class Level extends Phaser.Scene {
     this.gemObj = this.add.rectangle(colx(LEVEL.gem.s, LEVEL.gem.c) + T / 2, GY - 18, 16, 16, 0x9b5de5).setAngle(45)
       .setStrokeStyle(2, 0xd9b8ff).setDepth(3);
 
-    const flag = function (scene, x, color) {
-      const g = scene.add.graphics().setDepth(3);
-      g.fillStyle(0xdddddd, 1); g.fillRect(x, GY - 70, 4, 70);
-      g.fillStyle(color, 1); g.fillTriangle(x + 4, GY - 70, x + 4, GY - 46, x + 34, GY - 58);
-    };
+    this.flagG = this.add.graphics().setDepth(3);
     this.flagX = LEVEL.flags.map(function (f) { return colx(f.s, f.c) + 8; });
-    this.flagX.forEach(function (x) { flag(this, x, 0x52b788); }, this);
+    this.flagAnim = this.flagX.map(function () { return 0; });
     this.goalX = colx(LEVEL.goal.s, LEVEL.goal.c) + 12;
-    flag(this, this.goalX, 0xffd60a);
+    this.goalOpen = 0;
     this.buildStory();
 
     this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else birdInit(o); return o; });
     this.crabG = this.add.graphics().setDepth(1.45);
     this.enG = this.add.graphics().setDepth(4);
-    this.shark = { dx: colx(SHARK_DEN.s, SHARK_DEN.c) + T / 2, x: 0, y: 0, d: 1, st: 'hide', tm: 0, cd: 3, rest: 0, a: 1 };
+    this.sharkDens = SHARK_DENS.map(function (d) { return colx(d.s, d.c) + T / 2; });
+    this.shark = { dx: this.sharkDens[0], z: zoneOf(this.sharkDens[0]), x: 0, y: 0, d: 1, st: 'hide', tm: 0, cd: 3, rest: 0, a: 1 };
     if (!document.body.classList.contains('color')) {
       if (!this.textures.exists('lamp')) {
         const tex = this.textures.createCanvas('lamp', 512, 512), cx = tex.getContext(), gr = cx.createRadialGradient(256, 256, 0, 256, 256, 256);
@@ -876,6 +924,8 @@ class Level extends Phaser.Scene {
     this.physics.add.existing(this.player);
     this.player.body.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, solids);
+    this.crates.forEach(function (cr) { this.physics.add.collider(this.player, cr.rect); }, this);
+    this.deathScaleX = 1; this.deathScaleY = 1; this.deathAngle = 0;
     this.eyes = this.add.rectangle(0, 0, 5, 7, 0x111111).setDepth(6).setAlpha(0);
     this.skin = this.add.graphics().setDepth(5);
     this.heroK = HERO_H / HERO_META.idle0.h;
@@ -913,7 +963,22 @@ class Level extends Phaser.Scene {
     { const tb = document.getElementById('t-dash'); if (tb) tb.style.display = DASH_ON ? '' : 'none'; }
     this.dashG = this.add.graphics().setScrollFactor(0).setDepth(10);
     this.dashTxt = this.add.text(48, 80, '', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '13px', color: '#cfe8ff' }).setScrollFactor(0).setDepth(10).setVisible(false);
+    this.dashUsed = false; this.dashTeachAlpha = 0;
     this.jumpWas = false;
+    updateKeysHint(this.padSeen);
+
+    // nota: cinematica inicial del gato en Tutorial y cartel de titulo al entrar a cada nivel
+    this.cutscene = null; this.cutT = 0; this.cutG = this.add.graphics().setDepth(6.2);
+    this.hearts = [];
+    const skipBtn = document.getElementById('cutskip');
+    if (skipBtn) skipBtn.onclick = function () { this.skipCutscene(); }.bind(this);
+    if (LEVEL.story.intro && !window.__skipIntroOnce) {
+      this.startIntro();
+    } else {
+      window.__skipIntroOnce = false;
+      if (skipBtn) skipBtn.style.display = 'none';
+      showLevelTitle(CURRENT_LEVEL.name, CURRENT_LEVEL.desc, 120);
+    }
 
     log('session_start', { ua: navigator.userAgent.slice(0, 80), warn: WARN, sound: SFX.available, look: document.body.classList.contains('color') ? 'color' : 'tragic' });
   }
@@ -923,11 +988,23 @@ class Level extends Phaser.Scene {
 
     // nota: el tubo echa agua solo si todos los tapones de su tramo estan puestos
     const W = this.W, zOpen = [0, 0, 0], srcs = [], sinks = [];
-    this.plugObjs.forEach(function (p) { if (p.open) { zOpen[p.z]++; sinks.push({ x: p.cx, q: WATER.QOUT }); } });
+    this.plugObjs.forEach(function (p) {
+      if (!p.open && p.timedDur && p.timedEnd > 0) {
+        const remS = (p.timedEnd - time) / 1000;
+        if (remS > 0 && remS <= 3 && time - (p.lastTick || 0) > 850) { p.lastTick = time; SFX.rattle(); }
+        if (remS <= 0) {
+          p.open = true; p.mode = 'buoy'; p.pt0 = time; p.kick = 1; p.timedEnd = 0; p.lock = time + PLUG_LOCK; p.lockDur = PLUG_LOCK;
+          SFX.pull(false); this.burst(p.cx, GY - 8, 0xffd166, 8, 34, -50);
+          log('plug_timeout', { section: p.s + 1 });
+        }
+      }
+      if (p.open) { zOpen[p.z]++; sinks.push({ x: p.cx, q: WATER.QOUT }); }
+    }, this);
     for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN });
     this.surges.forEach(function (v) { if (v.st === 'erupt') srcs.push({ x: v.x, q: SURGE_Q }); });   // nota: la oleada echa agua por la boca
     this.zOpen = zOpen;
     W.step(dt, srcs, sinks);
+    this.updateObjects(dt, time);
     if (this.gaugeG) {
       const gg = this.gaugeG; gg.clear();
       if (GAUGE) this.plugObjs.forEach(function (p) {
@@ -973,6 +1050,26 @@ class Level extends Phaser.Scene {
     }
     this.plugG.clear();
     const plg = this.plugG;
+    // nota: tuberias de enlace entre tapones emparejados (B2)
+    LINKS.forEach(function (lk) {
+      const a = this.plugObjs.filter(function (o) { return o.s === lk[0] && o.c === lk[1]; })[0];
+      const b = this.plugObjs.filter(function (o) { return o.s === lk[2] && o.c === lk[3]; })[0];
+      if (!a || !b) return;
+      const yTop = GY - WALL_H - 18;
+      plg.lineStyle(2.5, 0x38bdf8, 0.35);
+      plg.beginPath(); plg.moveTo(a.cx, GY - 10); plg.lineTo(a.cx, yTop); plg.lineTo(b.cx, yTop); plg.lineTo(b.cx, GY - 10); plg.strokePath();
+    }, this);
+    for (let i = this.linkPulses.length - 1; i >= 0; i--) {
+      const lp = this.linkPulses[i]; lp.t += dt * 1.9;
+      if (lp.t >= 1) { this.linkPulses.splice(i, 1); continue; }
+      const yTop = GY - WALL_H - 18, u = lp.t;
+      let lx, ly;
+      if (u < 0.25) { lx = lp.x0; ly = (GY - 10) + (yTop - (GY - 10)) * (u / 0.25); }
+      else if (u < 0.75) { lx = lp.x0 + (lp.x1 - lp.x0) * ((u - 0.25) / 0.5); ly = yTop; }
+      else { lx = lp.x1; ly = yTop + ((GY - 10) - yTop) * ((u - 0.75) / 0.25); }
+      plg.fillStyle(0x7dd3fc, 0.95); plg.fillCircle(lx, ly, 5);
+      plg.fillStyle(0xffffff, 0.7); plg.fillCircle(lx, ly, 2.2);
+    }
     this.plugObjs.forEach(function (p) {
       const plugged = !p.open, cx = p.cx, surf = this.surfAt(p.cx);
       p.kick = (p.kick || 0) * 0.88; p.deny = (p.deny || 0) * 0.9;
@@ -1004,10 +1101,30 @@ class Level extends Phaser.Scene {
       plg.fillStyle(0xbfe3ff, 0.5); plg.fillRect(px - sw / 2 + 5, py - sh / 2 + 2, sw * 0.45, 3);
       plg.lineStyle(2.2, 0xffd166, 1); plg.strokeCircle(px, py - sh / 2 - 3.5, 4);
       const bcx = cx + Math.sin(time / 25) * 4 * p.deny, wz = p, rem = Math.max(0, p.lock - time);
-      plg.fillStyle(0x1f5fbf, 1); plg.fillCircle(bcx, p.by, 13);
-      plg.fillStyle(0x2f80ed, 1); plg.fillCircle(bcx, p.by - 1, 12);
+      const isLink = !!p.linkPartner, isTimed = p.timedDur > 0, isSeq = p.seqIdx > 0;
+      const bodyCol = isLink ? 0x0e7490 : isTimed ? 0xb45309 : isSeq ? 0x6d28d9 : 0x1f5fbf;
+      const topCol = isLink ? 0x06b6d4 : isTimed ? 0xf59e0b : isSeq ? 0x8b5cf6 : 0x2f80ed;
+      plg.fillStyle(bodyCol, 1); plg.fillCircle(bcx, p.by, 13);
+      plg.fillStyle(topCol, 1); plg.fillCircle(bcx, p.by - 1, 12);
       plg.fillStyle(0xbfe3ff, 0.9); plg.fillRect(bcx - 12, p.by - 3, 24, 5);
       plg.fillStyle(0xffffff, 0.7); plg.fillCircle(bcx - 5, p.by - 6, 3);
+      if (isLink) { plg.lineStyle(2, 0x67e8f9, 0.85); plg.strokeCircle(bcx, p.by, 15.5); }
+      if (!p.open && isTimed && p.timedEnd > time) {
+        const tf = Phaser.Math.Clamp((p.timedEnd - time) / (p.timedDur * 1000), 0, 1);
+        const tCol = tf < 0.25 ? (Math.floor(time / 120) % 2 ? 0xe63946 : 0xffd166) : tf < 0.5 ? 0xffd166 : 0x58b4e8;
+        plg.fillStyle(0x06121a, 0.7); plg.fillCircle(bcx, p.by - 28, 11);
+        plg.lineStyle(3.2, tCol, 1); plg.beginPath();
+        plg.arc(bcx, p.by - 28, 8.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tf, false); plg.strokePath();
+      }
+      if (isSeq) {
+        const n = p.seqIdx, sp = 9, sx0 = cx - ((n - 1) * sp) / 2, sy = GY - 34;
+        const fail = time < this.seqFailAt, lit = this.seqDone || !p.open;
+        for (let q = 0; q < n; q++) {
+          plg.fillStyle(fail ? 0xe63946 : lit ? 0x52b788 : 0xd9b8ff, 0.95);
+          plg.fillCircle(sx0 + q * sp, sy, 3.1);
+          plg.lineStyle(1, 0x06121a, 0.9); plg.strokeCircle(sx0 + q * sp, sy, 3.1);
+        }
+      }
       if (rem > 0) {
         plg.fillStyle(0x000000, 0.3); plg.fillCircle(bcx, p.by, 13);
         plg.lineStyle(3, p.deny > 0.1 ? 0xe63946 : 0xffd166, 0.95); plg.beginPath();
@@ -1088,14 +1205,16 @@ class Level extends Phaser.Scene {
       this.timerText.setText(Math.floor(tt / 60) + ':' + ('0' + Math.floor(tt % 60)).slice(-2) + '.' + Math.round((tt % 1) * 10));
     }
     this.updateDecor(time);
+    this.drawFlagsAndGoal(time);
     this.drawCat(time);
     this.drawTraps(time);
     this.drawDash(time);
     this.drawSkin(time);
     const PAD = this.readPad();
     if (Phaser.Input.Keyboard.JustDown(this.keys.m)) SFX.toggle();
+    if (this.cutscene) { this.updateCutscene(dt, time, PAD); return; }
     if (this.done) { padEnd(PAD); return; }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.r) || PAD.restart) { this.scene.restart(); return; }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.r) || PAD.restart) { window.__skipIntroOnce = true; this.scene.restart(); return; }
     if (this.dead) return;
 
     const b = this.player.body, k = this.keys;
@@ -1143,6 +1262,7 @@ class Level extends Phaser.Scene {
       if (dashPress && this.dashT <= 0 && this.dashCd <= 0 && floating && !this.climb && time >= this.knockUntil) {
         this.dashT = DASH_T; this.dashCd = DASH_CD; this.dashDir = dir || this.facing || 1; this.facing = this.dashDir;
         this.dashSafe = time + DASH_T * 1000 + DASH_SAFE * 1000;
+        if (!this.dashUsed) { this.dashUsed = true; this.dashFlash = time + 500; this.burst(this.player.x, surf - 16, 0x7dd3fc, 12, 80, -30); }
         SFX.dash(); rumble(60, 0.25); log('dash', { section: sec + 1, x: Math.round(this.player.x) });
         this.burst(this.player.x, surf, 0xdff1ff, 8, 60, -20);
       }
@@ -1224,13 +1344,43 @@ class Level extends Phaser.Scene {
       this.lastPull = time;
       near.pulled = true; this.stuckT = 0; this.hintLogged = false;
       const wasPlugged = !near.open, wetBlock = near.open && this.W.at(near.cx) - LOW_H > CLOSE_MAX_H;
-      if (time < near.lock || wetBlock) {
+      const seqLocked = near.seqIdx > 0 && this.seqDone;
+      if (time < near.lock || wetBlock || seqLocked) {
         near.deny = 1; rumble(40, 0.2); SFX.blocked(); log('plug_blocked', { section: near.s + 1, wet: wetBlock });
+      } else if (near.seqIdx > 0 && !wasPlugged && near.seqIdx !== this.seqNext) {
+        // nota: orden incorrecto en secuencia de tapones (B5) -> reinicia secuencia
+        this.seqFailAt = time + 650; this.seqNext = 1; near.deny = 1;
+        SFX.blocked(); rumble(80, 0.3);
+        this.plugObjs.forEach(function (op) {
+          if (op.seqIdx > 0 && !op.open) {
+            op.open = true; op.mode = 'buoy'; op.pt0 = time; op.kick = 1; op.lock = time + PLUG_LOCK; op.lockDur = PLUG_LOCK;
+            this.burst(op.cx, GY - 8, 0xe63946, 6, 30, -40);
+          }
+        }, this);
+        log('seq_fail', { section: near.s + 1, got: near.seqIdx });
       } else {
         near.mode = wasPlugged ? 'buoy' : 'plug'; near.pt0 = time;
         near.sx = wasPlugged ? near.cx : near.cx + 27;
         near.open = wasPlugged; SFX.pull(!near.open);
         near.lockDur = PLUG_LOCK; near.lock = time + near.lockDur;
+        if (!near.open && near.timedDur) near.timedEnd = time + near.timedDur * 1000;
+        else if (near.open) near.timedEnd = 0;
+        if (near.seqIdx > 0 && !near.open) {
+          this.seqNext++;
+          if (this.seqNext > SEQ_PLUGS.length) {
+            this.seqDone = true; SFX.gem();
+            this.burst(near.cx, GY - 24, 0x52b788, 12, 60, -50);
+          } else SFX.ready();
+        } else if (near.seqIdx > 0 && near.open && !this.seqDone) {
+          this.seqNext = Math.max(1, near.seqIdx);
+        }
+        if (near.linkPartner) {
+          const lp = near.linkPartner;
+          lp.open = !near.open; lp.mode = lp.open ? 'buoy' : 'plug'; lp.pt0 = time;
+          lp.kick = 1; lp.lockDur = PLUG_LOCK; lp.lock = time + PLUG_LOCK;
+          this.linkPulses.push({ x0: near.cx, x1: lp.cx, t: 0 });
+          this.burst(lp.cx, !lp.open ? lp.by : GY - 8, 0x67e8f9, 8, 36, -50);
+        }
         log('plug_pull', { section: near.s + 1, to: near.open ? 'low' : 'high', open: near.open });
         this.burst(near.cx, !near.open ? near.by : GY - 8, 0x9ad0ff, 8, 34, -50);
         rumble(90, 0.35); near.kick = 1; this.bounce = 0.25; this.pullAt = time; this.pullPlug = near; this.pullSwim = this.floatingNow;
@@ -1259,17 +1409,22 @@ class Level extends Phaser.Scene {
     for (let i = this.coinObjs.length - 1; i >= 0; i--) {
       const c = this.coinObjs[i];
       if (Phaser.Math.Distance.Between(this.player.x, this.player.y, c.x, c.y) < 24) {
-        c.destroy(); this.coinObjs.splice(i, 1); this.coinCount++; this.coinText.setText(String(this.coinCount)); SFX.coin();
+        this.coinObjs.splice(i, 1); this.coinCount++; this.coinText.setText(String(this.coinCount)); SFX.coin();
+        this.burst(c.x, c.y, 0xffd166, 7, 46, -24);
+        this.tweens.add({ targets: c, y: c.y - 26, scale: 1.6, alpha: 0, duration: 280, ease: 'Back.out', onComplete: function () { c.destroy(); } });
       }
     }
     if (!this.gem && Phaser.Math.Distance.Between(this.player.x, this.player.y, this.gemObj.x, this.gemObj.y) < 28) {
-      this.gem = true; this.gemObj.destroy(); SFX.gem(); log('gem', {});
+      this.gem = true; SFX.gem(); log('gem', {});
+      const gm = this.gemObj;
+      this.burst(gm.x, gm.y, 0xd9b8ff, 14, 70, -35);
+      this.tweens.add({ targets: gm, y: gm.y - 34, scale: 1.9, angle: 225, alpha: 0, duration: 420, ease: 'Quad.out', onComplete: function () { gm.destroy(); } });
     }
 
     for (let s = 0; s < NSEC; s++) if (this.player.x > this.flagX[s] && s > this.checkpoint) {
-      this.checkpoint = s; SFX.flag(); const healed = this.hp < HP_MAX;
+      this.checkpoint = s; this.flagAnim[s] = 1; SFX.flag(); const healed = this.hp < HP_MAX;
       if (healed) { this.hp = HP_MAX; this.drawHp(); }
-      this.burst(this.player.x, this.player.y, 0xffd166, 10, 70, -40);
+      this.burst(this.flagX[s] + 10, GY - 54, 0x52b788, 12, 70, -40);
     }
     this.eyes.setPosition(this.player.x + this.facing * 5, this.player.y - 6);
     if (this.player.x > this.goalX) this.finish();
@@ -1294,8 +1449,7 @@ class Level extends Phaser.Scene {
       if (performance.now() < PADUI.blockUntil) { P.pull = P.restart = P.ok = P.jump = P.dash = false; }   // ojo: ignora el boton que cerro el menu
       if (!this.padSeen) {
         this.padSeen = true;
-        const kh = document.getElementById('keys');
-        if (kh) { kh.style.display = ''; kh.textContent += ' · 🎮 stick/d-pad move · A jump · X or B pull · RB/RT/LB/LT dash · Y restart · Start settings · Select mute'; }
+        updateKeysHint(true);
       }
     }
     this.padPrev = cur;
@@ -1345,7 +1499,8 @@ class Level extends Phaser.Scene {
     const name = this.heroFrame(time, b, grounded, spd), m = HERO_META[name], K = (/^sw/.test(name) && m.wl && !m.tread) ? this.heroK * SWIM_SCALE : this.heroK;
     const f = this.facing >= 0 ? 1 : -1;
     this.spr.setTexture('h_' + name).setFlipX(f < 0);
-    this.spr.setOrigin(f > 0 ? m.ax / m.w : 1 - m.ax / m.w, 1).setScale(K);
+    const sxk = K * (this.dead ? this.deathScaleX : 1), syk = K * (this.dead ? this.deathScaleY : 1);
+    this.spr.setOrigin(f > 0 ? m.ax / m.w : 1 - m.ax / m.w, 1).setScale(sxk, syk).setAngle(this.dead ? this.deathAngle : 0);
     const swimming = /^sw/.test(name), sfc = this.surfAt(this.player.x);
     this.dmgInfo = { m: m, K: K, f: f, swimming: swimming, sfc: sfc };
     const wide = swimming && !this.climb, bw = wide ? Math.max(PW, (m.bw || m.w) * K * (m.tread ? TREAD_HIT_W * 0.85 : 0.8)) : PW;
@@ -1504,7 +1659,10 @@ class Level extends Phaser.Scene {
       if (e.x > e.x1 - 20) { e.x = e.x1 - 20; e.dir = -1; } else if (e.x < e.x0 + 20) { e.x = e.x0 + 20; e.dir = 1; }
     };
     const S = this.shark, den = S.dx;
-    if (SHARK_ON) { G.fillStyle(0x02050a, 1); G.fillEllipse(den, GY + 3, 60, 17); }
+    if (SHARK_ON) {
+      G.fillStyle(0x02050a, 1);
+      (this.sharkDens || [den]).forEach(function (dx) { G.fillEllipse(dx, GY + 3, 60, 17); });
+    }
     G.fillStyle(0x070b10, 1); G.lineStyle(3, 0x070b10, 1);
     for (let i = 0; i < this.en.length; i++) {
       const e = this.en[i], z = zoneOf(e.x), hi = this.lvlAt(e.x);
@@ -1562,56 +1720,76 @@ class Level extends Phaser.Scene {
     return false;
   }
 
-  // nota: historia del gato, cartel, huellas mojadas y el gato junto a la meta (todo es decoracion, no afecta al juego)
+  // nota: historia del gato, huellas mojadas claras, intro animada y gato junto a la meta (C1, A7, C6)
   buildStory() {
     const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
-    this.catG = this.add.graphics().setDepth(2.6); this.catSeen = false; this.catMeowed = false;
+    this.catG = this.add.graphics().setDepth(4.5); this.catSeen = false; this.catMeowed = false;
     this.catX = st.cat ? this.goalX - 46 : null;
+    this.catJumpY = 0; this.catFaceOverride = null;
     st.prints.forEach(function (p, i) {
-      const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 6 : -6), y = GY + 9 + (i % 2 ? 4 : -2);
-      g.fillStyle(0xbfd6e6, 0.7); g.fillEllipse(x, y, 7, 5);   // nota: almohadilla
-      [[-4, -4], [-1.5, -5.5], [1.5, -5.5], [4, -4]].forEach(function (t) { g.fillCircle(x + t[0] + 1, y + t[1] + 1.5, 1.4); });
+      const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 7 : -7), y = GY + 9 + (i % 2 ? 4 : -2);
+      g.fillStyle(0x58b4e8, 0.25); g.fillEllipse(x, y - 1, 15, 10);
+      g.fillStyle(0xdff1ff, 0.85); g.fillEllipse(x, y, 10, 7);   // nota: almohadilla mas visible
+      [[-5.5, -5], [-2, -7], [2, -7], [5.5, -5]].forEach(function (t) { g.fillCircle(x + t[0] + 1, y + t[1] + 1.5, 2.0); });
     });
-    if (st.poster) {
-      const x = colx(st.poster.s, st.poster.c) + T / 2, y = GY - 190;
-      g.fillStyle(0x000000, 0.35); g.fillRect(x - 21, y - 25, 44, 56);
-      g.fillStyle(0xd9c9a3, 0.95); g.fillRect(x - 22, y - 28, 44, 56);
-      g.fillStyle(0xb89f6a, 1); g.fillRect(x - 22, y - 28, 44, 5);
-      g.fillStyle(0x2b2118, 1); g.fillEllipse(x, y + 4, 18, 20); g.fillCircle(x, y - 8, 8);   // nota: silueta del gato
-      g.fillTriangle(x - 8, y - 12, x - 4, y - 20, x - 1, y - 12); g.fillTriangle(x + 8, y - 12, x + 4, y - 20, x + 1, y - 12);
-      g.lineStyle(3, 0x2b2118, 1); g.beginPath(); g.moveTo(x + 8, y + 10); g.lineTo(x + 16, y + 6); g.lineTo(x + 17, y - 2); g.strokePath();
-      g.fillStyle(0xd0d34a, 1); g.fillCircle(x - 3, y - 9, 1.5); g.fillCircle(x + 3, y - 9, 1.5);
-      g.fillStyle(0xc0392b, 1); g.fillCircle(x, y - 31, 3);   // nota: tachuela
-      const q = this.add.text(x, y + 19, '?', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#7a2a20' }).setOrigin(0.5).setDepth(0.96);
-    }
   }
 
-  drawCat(time) {
-    const g = this.catG; g.clear(); if (this.catX === null) return;
-    const px = this.player.x, d = this.catX - px, near = Math.abs(d) < 170, up = !!this.done, x = this.catX, y = GY;
-    if (near && !this.catSeen) { this.catSeen = true; SFX.meow(); log('cat_seen', {}); }
-    if (up && !this.catMeowed) { this.catMeowed = true; SFX.meow(); }
-    const face = px < x ? -1 : 1, sw = Math.sin(time / (up ? 160 : 520)) * (up ? 9 : 5), h = up ? 6 : 0;
+  drawCatAt(g, x, y, face, sw, h, blink, glow) {
     g.fillStyle(0x070b10, 1);
     g.fillEllipse(x, y - 12 - h / 2, 22, 26 + h);                          // cuerpo
     g.fillCircle(x + face * 2, y - 30 - h, 9);                              // cabeza
     g.fillTriangle(x + face * 2 - 8, y - 34 - h, x + face * 2 - 5, y - 44 - h, x + face * 2 - 1, y - 36 - h);
     g.fillTriangle(x + face * 2 + 8, y - 34 - h, x + face * 2 + 5, y - 44 - h, x + face * 2 + 1, y - 36 - h);
     g.lineStyle(4, 0x070b10, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // cola que se mece
-    g.lineTo(x - face * 18, y - 10 - h); g.lineTo(x - face * 20 + sw * 0.4, y - 22 - h - (up ? 8 : 0)); g.lineTo(x - face * 16 + sw, y - 30 - h - (up ? 10 : 0)); g.strokePath();
-    const blink = !up && Math.floor(time / 2600) % 7 === 0 && (time % 2600) < 130;
-    if (!blink) { g.fillStyle(0xe3f06a, 1); g.fillCircle(x + face * 2 - 3.5, y - 31 - h, 1.9); g.fillCircle(x + face * 2 + 3.5, y - 31 - h, 1.9); g.fillStyle(0x070b10, 1); g.fillRect(x + face * 2 - 4, y - 33 - h, 1, 4); g.fillRect(x + face * 2 + 3, y - 33 - h, 1, 4); }
-    g.fillStyle(0xe3f06a, 0.1); g.fillCircle(x + face * 2, y - 31 - h, 15);
+    g.lineTo(x - face * 18, y - 10 - h); g.lineTo(x - face * 20 + sw * 0.4, y - 22 - h - (h > 0 ? 8 : 0)); g.lineTo(x - face * 16 + sw, y - 30 - h - (h > 0 ? 10 : 0)); g.strokePath();
+    if (!blink) {
+      g.fillStyle(0xe3f06a, 1); g.fillCircle(x + face * 2 - 3.5, y - 31 - h, 2.0); g.fillCircle(x + face * 2 + 3.5, y - 31 - h, 2.0);
+      g.fillStyle(0x070b10, 1); g.fillRect(x + face * 2 - 4, y - 33 - h, 1, 4); g.fillRect(x + face * 2 + 3, y - 33 - h, 1, 4);
+    }
+    g.fillStyle(0xe3f06a, glow || 0.14); g.fillCircle(x + face * 2, y - 31 - h, 16);
   }
 
-  // nota: icono del dash junto a la vida, se llena mientras recarga y brilla cuando esta listo
+  drawCat(time) {
+    const g = this.catG; g.clear(); if (this.catX === null) return;
+    const px = this.player.x, d = this.catX - px, near = Math.abs(d) < 170, up = !!this.done, x = this.catX, y = GY - (this.catJumpY || 0);
+    if (near && !this.catSeen && !this.cutscene) { this.catSeen = true; SFX.meow(); log('cat_seen', {}); }
+    if (up && !this.catMeowed) { this.catMeowed = true; SFX.meow(); }
+    const face = this.catFaceOverride || (px < x ? -1 : 1), sw = Math.sin(time / (up ? 160 : 520)) * (up ? 9 : 5), h = up ? 6 : 0;
+    const blink = !up && Math.floor(time / 2600) % 7 === 0 && (time % 2600) < 130;
+    this.drawCatAt(g, x, y, face, sw, h, blink, up ? 0.22 : 0.12);
+    for (let i = this.hearts.length - 1; i >= 0; i--) {
+      const hr = this.hearts[i]; hr.t += 0.025;
+      if (hr.t >= 1) { this.hearts.splice(i, 1); continue; }
+      const hx = hr.x + Math.sin(hr.t * 6) * 5, hy = hr.y - hr.t * 42, a = 1 - hr.t;
+      g.fillStyle(0xff6b8b, a);
+      g.fillCircle(hx - 3, hy, 3.2); g.fillCircle(hx + 3, hy, 3.2);
+      g.fillTriangle(hx - 6, hy + 1, hx + 6, hy + 1, hx, hy + 7);
+    }
+  }
+
+  // nota: icono del dash junto a la vida + animacion de enseñanza la primera vez (C5)
   drawDash(time) {
     const g = this.dashG, t = this.dashTxt; g.clear();
     if (!DASH_ON) { t.setVisible(false); return; }
     const cx = 28, cy = 84, r = 13, wet = this.floatingNow, cd = this.dashCd, ready = cd <= 0;
-    const key = PADUI.active ? PADUI.glyph('dash') : 'X';
-    if (this.dashLabelUntil === undefined) this.dashLabelUntil = time + 7000;   // nota: el nombre de la tecla se ve los primeros 7 s
-    t.setText('Dash  ' + key).setVisible(time < this.dashLabelUntil);
+    const key = PADUI.active ? PADUI.glyph('dash') : 'X / Shift';
+    const teach = !this.dashUsed && !this.cutscene && !this.dead && !this.done;
+    if (teach && wet) {
+      const pulse = 0.5 + 0.5 * Math.sin(time / 140);
+      t.setText('Dash  ' + key + '  \u27A4').setVisible(true).setAlpha(0.75 + 0.25 * pulse);
+      g.lineStyle(2.5, 0x7dd3fc, 0.4 + 0.5 * pulse); g.strokeCircle(cx, cy, r + 5 + pulse * 4);
+      // nota: flecha animada junto al jugador bajo el agua hasta que haga su primer dash
+      const sx = this.player.x - this.cameras.main.scrollX + this.facing * (34 + pulse * 14);
+      const sy = this.player.y - this.cameras.main.scrollY - 24;
+      g.lineStyle(2.5, 0x7dd3fc, 0.85);
+      for (let k = 0; k < 2; k++) {
+        const ax = sx + this.facing * k * 9;
+        g.lineBetween(ax, sy - 6, ax + this.facing * 6, sy);
+        g.lineBetween(ax + this.facing * 6, sy, ax, sy + 6);
+      }
+    } else {
+      t.setVisible(false);
+    }
     g.fillStyle(0x06121a, 0.6); g.fillCircle(cx, cy, r + 3);
     const lit = ready && wet, col = ready ? (wet ? 0x58b4e8 : 0x4a6a80) : 0x7a8a96;
     if (!ready) {
@@ -1627,15 +1805,171 @@ class Level extends Phaser.Scene {
     if (time < this.dashFlash) { const k = (this.dashFlash - time) / 450; g.lineStyle(3, 0xffffff, k); g.strokeCircle(cx, cy, r + 3 + (1 - k) * 8); }
   }
 
+  // nota: cajas flotantes (B1) y compuertas de nivel de agua (B4)
+  updateObjects(dt, time) {
+    const G = this.objG; if (!G) return; G.clear();
+    this.crates.forEach(function (cr) {
+      const surf = this.surfAt(cr.x), lv = this.lvlAt(cr.x);
+      const bob = lv > 0.15 ? Math.sin(time / 340 + cr.bob) * 2.2 : 0;
+      const targetCenterY = Math.min(GY - cr.h / 2, surf - 6 + bob);
+      const dy = targetCenterY - cr.rect.y;
+      cr.rect.body.setVelocityY(Phaser.Math.Clamp(dy * 12, -260, 260));
+      const x = cr.rect.x, y = cr.rect.y, hw = cr.w / 2, hh = cr.h / 2;
+      G.fillStyle(0x4b321d, 1); G.fillRoundedRect(x - hw, y - hh, cr.w, cr.h, 3);
+      G.fillStyle(0x7c5836, 1); G.fillRoundedRect(x - hw + 2, y - hh + 2, cr.w - 4, cr.h - 4, 2);
+      G.lineStyle(2, 0x2f1e10, 0.9);
+      G.lineBetween(x - hw + 3, y, x + hw - 3, y);
+      G.lineBetween(x - hw + 2, y - hh + 2, x + hw - 2, y + hh - 2);
+      G.lineStyle(2, 0x9aa5ad, 0.85); G.strokeRoundedRect(x - hw, y - hh, cr.w, cr.h, 3);
+      G.fillStyle(0xbfe3ff, 0.25); G.fillRect(x - hw + 3, y - hh + 2, cr.w - 6, 3);
+      if (lv > 0.12) { G.lineStyle(1.8, 0x9ad0ff, 0.65); G.strokeEllipse(x, surf + 1, cr.w + 10, 6); }
+    }, this);
+    this.wgates.forEach(function (wg) {
+      const lv = this.lvlAt(wg.x + T / 2);
+      const targetOpen = Phaser.Math.Clamp((lv - 0.32) / 0.34, 0, 1);
+      wg.open += (targetOpen - wg.open) * Math.min(1, dt * 6);
+      wg.bottom = GY - wg.open * (HIGH_H + 22);
+      const nowOpen = wg.bottom < GY - 54;
+      wg.sol.body.enable = !nowOpen;
+      if (nowOpen !== wg.wasOpen) { wg.wasOpen = nowOpen; SFX.rattle(); }
+      const gx = wg.x, bt = wg.bottom;
+      G.fillStyle(0x16222c, 1); G.fillRect(gx - 3, 0, T + 6, 10);
+      G.fillStyle(0x233442, 0.9); G.fillRect(gx + 3, 0, T - 6, bt);
+      G.lineStyle(3, 0x58b4e8, 0.75); G.lineBetween(gx + 6, Math.max(10, bt - 10), gx + T - 6, Math.max(10, bt - 10));
+      G.lineStyle(2, 0x7a8791, 0.9); G.strokeRect(gx + 3, 0, T - 6, bt);
+      // nota: tubo flotador lateral conectado a la compuerta para mostrar que el agua la levanta
+      const fx = gx - 12, fy = GY - lv * HIGH_H - 6;
+      G.fillStyle(0x06121a, 0.65); G.fillRect(fx - 4, GY - HIGH_H - 12, 8, HIGH_H + 12);
+      G.lineStyle(1.5, 0x9ad0ff, 0.6); G.strokeRect(fx - 4, GY - HIGH_H - 12, 8, HIGH_H + 12);
+      G.lineStyle(1.5, 0xdff1ff, 0.55); G.lineBetween(fx, fy, fx, 14); G.lineBetween(fx, 14, gx + T / 2, 14);
+      G.fillStyle(nowOpen ? 0x52b788 : 0x58b4e8, 1); G.fillCircle(fx, fy, 6);
+    }, this);
+  }
+
+  // nota: banderas de checkpoint animadas y arco de salida (C3)
+  drawFlagsAndGoal(time) {
+    const g = this.flagG; if (!g) return; g.clear();
+    this.flagX.forEach(function (x, i) {
+      const active = this.checkpoint >= i;
+      this.flagAnim[i] = Math.max(0, (this.flagAnim[i] || 0) - 0.03);
+      const lift = Math.sin(this.flagAnim[i] * Math.PI) * 10;
+      const wv = Math.sin(time / (active ? 170 : 420) + i) * (active ? 5 : 2);
+      g.fillStyle(0xdddddd, 1); g.fillRect(x, GY - 72, 4, 72);
+      g.fillStyle(active ? 0x52b788 : 0x2c4b3f, 1);
+      g.fillTriangle(x + 4, GY - 70 - lift, x + 4, GY - 46 - lift, x + 36, GY - 58 - lift + wv);
+      if (active) { g.fillStyle(0xa7f3d0, 0.25); g.fillCircle(x + 12, GY - 58, 18); }
+    }, this);
+    const gx = this.goalX;
+    this.goalOpen += ((this.done ? 1 : 0) - this.goalOpen) * 0.08;
+    g.fillStyle(0x162430, 1); g.fillRoundedRect(gx - 10, GY - 92, 46, 92, { tl: 22, tr: 22, bl: 0, br: 0 });
+    g.lineStyle(3, 0xffd166, 0.8); g.strokeRoundedRect(gx - 10, GY - 92, 46, 92, { tl: 22, tr: 22, bl: 0, br: 0 });
+    const barDrop = (1 - this.goalOpen) * 72;
+    if (barDrop > 2) {
+      g.fillStyle(0x2d4352, 0.9); g.fillRect(gx - 4, GY - 84, 34, barDrop);
+      g.lineStyle(2, 0x7a8791, 0.9);
+      for (let bx = 2; bx <= 28; bx += 8) g.lineBetween(gx - 4 + bx, GY - 84, gx - 4 + bx, GY - 84 + barDrop);
+    }
+    if (this.goalOpen > 0.1) {
+      g.fillStyle(0xffe9a8, 0.35 * this.goalOpen); g.fillRoundedRect(gx - 4, GY - 84, 34, 84, { tl: 16, tr: 16, bl: 0, br: 0 });
+    }
+    const gwv = Math.sin(time / 200) * 4;
+    g.fillStyle(0xdddddd, 1); g.fillRect(gx, GY - 72, 4, 72);
+    g.fillStyle(0xffd60a, 1); g.fillTriangle(gx + 4, GY - 70, gx + 4, GY - 46, gx + 34, GY - 58 + gwv);
+  }
+
+  // nota: cinematica inicial donde el gato escapa por una reja rota (C1)
+  startIntro() {
+    this.cutscene = 'intro'; this.cutT = 0;
+    this.introData = { grateX: 168, catX: 132, catY: GY, broke: false, meowed: false };
+    this.player.body.reset(72, GY - PH - 2);
+    this.player.body.setAllowGravity(false); this.player.body.setVelocity(0, 0);
+    const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
+  }
+
+  skipCutscene() {
+    if (!this.cutscene) return;
+    const kind = this.cutscene;
+    this.cutscene = null; this.cutG.clear();
+    const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'none';
+    if (kind === 'intro') {
+      this.player.body.setAllowGravity(true);
+      this.player.body.reset(this.flagX[0] + 40 - PW / 2, GY - PH - 2);
+      showLevelTitle(CURRENT_LEVEL.name, CURRENT_LEVEL.desc, 60);
+    } else if (kind === 'outro') {
+      this.openEndScreen();
+    }
+  }
+
+  startOutro() {
+    this.cutscene = 'outro'; this.cutT = 0;
+    this.done = true; this.finalMs = this.time.now - this.startTime;
+    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
+    SFX.meow();
+    const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
+  }
+
+  updateCutscene(dt, time, PAD) {
+    this.cutT += dt;
+    const kb = this.keys, JD = Phaser.Input.Keyboard.JustDown;
+    if (JD(kb.space) || JD(kb.e) || PAD.ok || PAD.pull) { this.skipCutscene(); return; }
+    const g = this.cutG; g.clear();
+    if (this.cutscene === 'intro') {
+      const d = this.introData, t = this.cutT;
+      if (t > 0.35 && !d.meowed) { d.meowed = true; SFX.meow(); }
+      if (t > 1.25 && !d.broke) {
+        d.broke = true; SFX.slam(); this.cameras.main.shake(120, 0.004);
+        this.burst(d.grateX, GY - 28, 0x9aa5ad, 10, 60, -24);
+        this.burst(d.grateX + 18, GY - 8, 0x9ad0ff, 8, 45, -26);
+      }
+      // reja oxidada que se rompe al escapar el gato
+      const gx = d.grateX;
+      g.fillStyle(0x03080c, 0.85); g.fillRoundedRect(gx - 18, GY - 58, 36, 58, { tl: 16, tr: 16, bl: 0, br: 0 });
+      g.lineStyle(3, 0x6b4a32, 0.95);
+      for (let bx = -12; bx <= 12; bx += 8) {
+        const bent = d.broke ? (bx < 0 ? -10 : 12) : 0;
+        g.lineBetween(gx + bx, GY - 54, gx + bx + bent, GY);
+      }
+      let cx = 132, cy = GY, face = -1, h = 0;
+      if (t < 1.25) {
+        cx = 132; face = t < 0.7 ? -1 : 1;
+      } else if (t < 2.9) {
+        const u = (t - 1.25) / 1.65;
+        cx = 132 + u * 260; cy = GY - Math.abs(Math.sin(u * Math.PI * 3)) * 22; face = 1; h = 6;
+      } else {
+        cx = 392 + (t - 2.9) * 280; cy = GY; face = 1; h = 6;
+      }
+      this.drawCatAt(g, cx, cy, face, Math.sin(time / 150) * 7, h, false, 0.18);
+      if (t > 2.2 && t < 3.4) {
+        this.player.x = Phaser.Math.Linear(72, 130, (t - 2.2) / 1.2);
+        this.facing = 1;
+      }
+      if (t >= 3.6) this.skipCutscene();
+    } else if (this.cutscene === 'outro') {
+      const t = this.cutT;
+      if (this.catX !== null) {
+        this.player.x += (this.catX - 28 - this.player.x) * Math.min(1, dt * 4);
+        this.facing = 1;
+        this.catJumpY = Math.abs(Math.sin(t * 5.2)) * 22;
+        if (Math.random() < dt * 4.5) this.hearts.push({ x: this.catX - 10 + (Math.random() - 0.5) * 24, y: GY - 48, t: 0 });
+      }
+      if (t >= 2.2) this.skipCutscene();
+    }
+  }
+
   // nota: tiburon que persigue, nada pegado a la superficie, avisa (aleta + aro + ojo rojo) y embiste; el dash lo esquiva
   updateChase(dt, pb, sec, time, hit) {
-    const S = this.shark, den = S.dx, px = this.player.x, G = this.enG;
+    const S = this.shark, px = this.player.x, G = this.enG;
     const sfAt = function (sc, x) { return sc.surfAt(x); };
-    const hiP = this.lvlAt(px), inZone = this.floatingNow && this.floatSec === SHARK_DEN.s && hiP > 0.6;
+    const hiP = this.lvlAt(px), sharkZ = S.z !== undefined ? S.z : 2;
+    const inZone = this.floatingNow && this.floatSec === sharkZ && hiP > 0.6;
     S.tm -= dt; S.rest -= dt;
     if (S.st === 'hide') {
       if (inZone) S.cd -= dt;
-      if (S.cd <= 0) { S.st = 'chase'; S.x = den; S.a = 1; S.rest = 0.8; S.dodged = false; SFX.stroke(); log('shark_appear', { section: sec + 1 }); }
+      if (S.cd <= 0) {
+        const dens = this.sharkDens || [S.dx];
+        S.dx = dens.reduce(function (a, b) { return Math.abs(b - px) < Math.abs(a - px) ? b : a; });
+        S.st = 'chase'; S.x = S.dx; S.a = 1; S.rest = 0.8; S.dodged = false; SFX.stroke(); log('shark_appear', { section: sec + 1 });
+      }
     } else {
       const wl = this.lvlAt(S.x);
       if (S.st !== 'fade' && wl < 0.4) { S.st = 'fade'; S.tm = 0.6; }   // nota: sin agua el tiburon se hunde y se va
@@ -1657,10 +1991,12 @@ class Level extends Phaser.Scene {
     const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele', y = sf + 10 + (bite ? -4 : 0);
     S.y = y;
     const a = (S.st === 'chase' ? 0.8 : 1) * S.a;
-    if (tele) {   // nota: aro blanco en la superficie y ojo rojo, la senal de que viene la embestida
+    if (tele) {   // nota: aro blanco en la superficie, ojo rojo y linea de embestida
       const k = 1 - S.tm / TELE_T;
       G.lineStyle(2, 0xffffff, 0.35 + 0.5 * k); G.strokeEllipse(x, sf + 1, 90 + k * 30, 10 + k * 4);
       G.lineStyle(2, 0xff5a5a, 0.5 + 0.4 * Math.sin(time / 40)); G.strokeEllipse(x + d * 60, sf + 1, 36 + (1 - k) * 28, 6);
+      G.lineStyle(2.5, 0xff5a5a, 0.75); G.lineBetween(x + d * 28, sf - 2, x + d * (44 + k * 46), sf - 2);
+      G.fillStyle(0xff5a5a, 0.85); G.fillTriangle(x + d * (44 + k * 46), sf - 6, x + d * (44 + k * 46), sf + 2, x + d * (54 + k * 46), sf - 2);
     }
     G.fillStyle(0x070b10, a);
     G.fillEllipse(x, y, 64, 22); G.fillTriangle(x - d * 28, y, x - d * 48, y - 14, x - d * 48, y + 14);
@@ -1743,9 +2079,11 @@ class Level extends Phaser.Scene {
     const G = this.trapG; if (!G) return; G.clear();
     this.gates.forEach(function (g) {
       const pressed = g.st !== 'up' || !g.armed;
+      g.press = (g.press || 0) + ((pressed ? 1 : 0) - (g.press || 0)) * 0.25;
+      const py = 5 - 3 * g.press;
       G.fillStyle(0x040b10, 1); G.fillRect(g.px - 20, GY, 40, 4);
-      G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - (pressed ? 2 : 5), 36, pressed ? 2 : 5);
-      G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - (pressed ? 2 : 5), 8, pressed ? 2 : 3);   // nota: marca roja de peligro
+      G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - py, 36, py);
+      G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - py, 8, Math.max(2, py - 2));   // nota: marca roja de peligro
       const sh = g.st === 'rattle' ? Math.sin(time / 28) * 2 : 0, gx = g.x + sh, bt = g.bottom;
       if (g.st === 'rattle' || g.st === 'fall') {   // nota: zona roja en el piso, igual que el aviso de los picos
         const k = 0.5 + 0.5 * Math.sin(time / 60);
@@ -1761,9 +2099,11 @@ class Level extends Phaser.Scene {
     }, this);
     this.surges.forEach(function (v) {
       const pressed = v.st === 'charge' || v.st === 'erupt' || v.st === 'cool';
+      v.press = (v.press || 0) + ((pressed ? 1 : 0) - (v.press || 0)) * 0.25;
+      const py = 5 - 3 * v.press;
       G.fillStyle(0x040b10, 1); G.fillRect(v.px - 20, GY, 40, 4);
-      G.fillStyle(pressed ? 0x1a4f8a : 0x2f80ed, 1); G.fillRect(v.px - 18, GY - (pressed ? 2 : 5), 36, pressed ? 2 : 5);
-      G.fillStyle(0xbfe3ff, 0.8); G.fillRect(v.px - 4, GY - (pressed ? 2 : 5), 8, pressed ? 2 : 3);
+      G.fillStyle(pressed ? 0x1a4f8a : 0x2f80ed, 1); G.fillRect(v.px - 18, GY - py, 36, py);
+      G.fillStyle(0xbfe3ff, 0.8); G.fillRect(v.px - 4, GY - py, 8, Math.max(2, py - 2));
       const sh = v.st === 'charge' ? Math.sin(time / 30) * (1 + v.t) : 0;
       G.fillStyle(0x040b10, 1); G.fillRoundedRect(v.x - 20, GY - 3, 40, 7, 2);
       G.fillStyle(0x3b4a57, 1); G.fillRect(v.x - 17 + sh, GY - 8, 34, 6);
@@ -1843,34 +2183,66 @@ class Level extends Phaser.Scene {
     log('death', { cause: cause, section: sec + 1, x: Math.round(this.player.x), n: this.deaths });
     this.player.setFillStyle(0xe63946); this.eyes.setVisible(false);
     this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
-    this.cameras.main.shake(150, 0.004); rumble(220, 0.6);
-    this.burst(this.player.x, this.player.y, 0xe63946, 12, 70, -20); this.burst(this.player.x, this.player.y, 0xeef3f8, 8, 50, -30);
-    this.time.delayedCall(500, this.respawn, [], this);
+    this.cameras.main.shake(180, cause === 'gate' ? 0.008 : 0.004); rumble(240, 0.6);
+    // nota: animaciones distintas segun causa de muerte (C4)
+    if (cause === 'gate') {
+      this.deathScaleX = 1.5; this.deathScaleY = 0.25; this.deathAngle = 0;
+      this.burst(this.player.x, GY - 6, 0x9aa5ad, 14, 90, -12);
+      this.burst(this.player.x, GY - 6, 0xe63946, 10, 70, -18);
+    } else if (cause === 'shark') {
+      this.deathScaleX = 0.85; this.deathScaleY = 0.85; this.deathAngle = -this.facing * 32;
+      this.burst(this.player.x, this.surfAt(this.player.x), 0x9ad0ff, 16, 100, -50);
+      this.burst(this.player.x, this.player.y, 0xe63946, 14, 80, -25);
+      const ring = this.add.circle(this.player.x, this.surfAt(this.player.x), 8, 0xe63946, 0).setStrokeStyle(3, 0xff5a5a).setDepth(7);
+      this.tweens.add({ targets: ring, scale: 4.5, alpha: 0, duration: 480, onComplete: function () { ring.destroy(); } });
+    } else if (cause === 'surge_spikes' || cause === 'ceil_spikes' || cause === 'floor_spikes') {
+      this.deathScaleX = 1.15; this.deathScaleY = 0.75; this.deathAngle = this.facing * 18;
+      this.burst(this.player.x, this.player.y, 0xe63946, 16, 85, cause === 'floor_spikes' ? -45 : 35);
+      this.burst(this.player.x, this.player.y, 0xffffff, 8, 55, -20);
+    } else {
+      this.deathScaleX = 1; this.deathScaleY = 0.9; this.deathAngle = -this.facing * 22;
+      this.burst(this.player.x, this.player.y, 0xe63946, 12, 70, -20); this.burst(this.player.x, this.player.y, 0xeef3f8, 8, 50, -30);
+    }
+    this.time.delayedCall(620, this.respawn, [], this);
   }
 
   respawn() {
     document.body.classList.remove('dead');
     this.resetEnemies(); this.resetTraps(); this.dashT = 0; this.dashCd = 0; this.dashSafe = 0;
+    this.deathScaleX = 1; this.deathScaleY = 1; this.deathAngle = 0;
     // nota: vuelve a la ultima bandera y reinicia el agua
     for (let z = 0; z < NZ; z++) {
       if (ZB[z + 1] > this.flagX[this.checkpoint]) {
         this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0); this.W.f.fill(0);
-        this.plugObjs.forEach(function (p) { if (p.z === z) { p.open = plugStartsOpen(p); p.lock = 0; } });
+        this.plugObjs.forEach(function (p) {
+          if (p.z === z) { p.open = plugStartsOpen(p); p.lock = 0; p.timedEnd = (!p.open && p.timedDur) ? this.time.now + p.timedDur * 1000 : 0; }
+        }, this);
       }
     }
+    if (!this.seqDone) this.seqNext = 1;
     this.player.setFillStyle(0xe9ecef); this.eyes.setVisible(true);
-    this.player.body.reset(this.flagX[this.checkpoint] + 40 - PW / 2, GY - PH - 2);
+    const rx = this.flagX[this.checkpoint] + 40, ry = GY - PH / 2 - 2;
+    this.player.body.reset(rx - PW / 2, GY - PH - 2);
+    const rp = this.add.circle(rx, ry, 10, 0x9ad0ff, 0).setStrokeStyle(3, 0xdff1ff, 0.9).setDepth(7);
+    this.tweens.add({ targets: rp, scale: 3.4, alpha: 0, duration: 420, ease: 'Quad.out', onComplete: function () { rp.destroy(); } });
+    this.burst(rx, ry, 0xdff1ff, 10, 50, -25);
     this.dead = false; this.swimSticky = false;
     this.hp = HP_MAX; this.hurtUntil = 0; this.knockUntil = 0; this.hurtPose = 0; this.hurtFlash = 0; this.drawHp();
   }
 
-  finish() {
-    this.done = true; this.finalMs = this.time.now - this.startTime;
-    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
-    const stats = { time: Math.round((this.time.now - this.startTime) / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount };
+  openEndScreen() {
+    const stats = { time: Math.round(this.finalMs / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount };
     const old = loadProgress()[CURRENT_LEVEL.id], prevBest = old && old.best !== undefined ? old.best : null;   // nota: el record anterior, antes de guardar
     SFX.win(); log('goal', stats); saveProgress(CURRENT_LEVEL.id, stats); document.body.classList.remove('lowhp');
-    showEnd(Object.assign({ ms: this.finalMs, prevBest: prevBest, coinTotal: LEVEL.coins.length }, stats), function () { this.scene.restart(); }.bind(this));
+    showEnd(Object.assign({ ms: this.finalMs, prevBest: prevBest, coinTotal: LEVEL.coins.length }, stats), function () { window.__skipIntroOnce = true; this.scene.restart(); }.bind(this));
+  }
+
+  finish() {
+    if (this.done) return;
+    if (LEVEL.story.cat) { this.startOutro(); return; }
+    this.done = true; this.finalMs = this.time.now - this.startTime;
+    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
+    this.time.delayedCall(420, this.openEndScreen, [], this);
   }
 }
 
@@ -1966,6 +2338,7 @@ function bindMenu() {
     ENDUI.open = false; $('end').style.display = 'none';
     if (GAME) { GAME.destroy(true); GAME = null; }
     document.body.classList.remove('dead', 'lowhp'); $('toast').classList.remove('show'); $('lvltitle').classList.remove('show');
+    const sk = $('cutskip'); if (sk) sk.style.display = 'none';
     SFX.ambience(false, 0); setScreen('levels');
   }
 
@@ -1989,6 +2362,7 @@ function bindMenu() {
       if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); }
       return;
     }
+    window.__skipIntroOnce = false;
     CURRENT_LEVEL = lv; applyLevel(lv.id); setScreen('game'); SFX.unlock(); SFX.ui(); startGame();
   }
 

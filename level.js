@@ -7,9 +7,11 @@
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
-// historia del gato (opcional): story: { poster: [seccion, col], prints: [[seccion, col_ini, col_fin], ...], cat: true }
-//   poster = cartel de se busca, prints = huellas mojadas (solo salen sobre piso #, una cada 2 col), cat = el gato esperando junto a la meta
+// objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta)
+// historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true }
+//   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta
 // opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
+// puzzles extra: links: [[s1, c1, s2, c2], ...], timedPlugs: [{ s, c, dur }, ...], seqPlugs: [[s, c], ...], sharkDens: [[s, c], ...]
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
 // P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
 
@@ -18,7 +20,7 @@ const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
 const LEVEL_DEFS = {
   tutorial: {
-    story: { poster: [0, 3], prints: [[2, 2, 18]] },
+    story: { intro: true, prints: [[0, 6, 18], [1, 2, 18], [2, 2, 18]] },
     startHigh: [false, false, true],   // nota: zonas separadas por las paredes, true empieza con agua alta
     shark: false,
     map: {
@@ -30,33 +32,38 @@ const LEVEL_DEFS = {
       ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
     }
   },
-  // nota: nivel 2 tipo Limbo, despues de la pared 1 hay una reja que cae (placa en la col 10, reja en la 14)
-  // y un tunel corto de picos con una oleada de agua que se carga (placa en la col 16, boca en la 17, picos 17-18)
-  // el cangrejo se quito de este nivel para que el jugador solo lea las trampas, vuelve en el nivel 3
+  // nota: nivel 2 redisenado: cada seccion es unica (caja flotante + reja + tapon con tiempo, compuerta por nivel de agua + gema, secuencia de tapones + oleada)
   level2: {
     story: { prints: [[0, 2, 18], [1, 2, 18], [2, 2, 18]] },
-    startHigh: [false, false, true],
+    startHigh: [false, true, false],
     shark: false,
+    timedPlugs: [{ s: 0, c: 3, dur: 13 }],
+    seqPlugs: [[2, 3], [2, 9], [2, 14]],
     map: {
       //        123456789012345678 123456789012345678 123456789012345678
-      ceil:   '.T..............vv|........T.........|....vvv..T....vvv.',
-      air:    '..oooo.......c..c.|...ooooo..........|....ccc.oooo......',
-      enemy:  '..................|.............BBBB.|..................',
-      trap:   '.........r...R.sS.|..................|..................',
-      ground: 'F#P#W#############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
+      ceil:   '.T................|.T................|.......T...vv.....',
+      air:    '.......oooo.......|....ooooo.........|.............ooo..',
+      enemy:  '..................|.........BBBB.....|....CCCC..........',
+      trap:   '....r...R.........|..................|..........sS......',
+      obj:    '.........K........|...........D......|..................',
+      ground: 'F#P#######^^^###W#|Fp##^^G^^######W##|F#P#####P####P^^#X'
     }
   },
-  // nota: nivel 3, la zona final empieza con agua alta, el tiburon persigue y el jugador puede hacer dash bajo el agua
+  // nota: nivel 3 redisenado: enseña dash en zona 1, tapon con tiempo + gema en zona 2, y en zona 3 tapones enlazados + 2 cuevas de tiburon + caja + cierre del gato
   level3: {
-    story: { prints: [[2, 2, 18]], cat: true },
-    startHigh: [false, false, true],
+    story: { prints: [[0, 3, 17], [1, 2, 16], [2, 2, 17]], cat: true },
+    startHigh: [true, false, false],
     shark: true, chase: true, dash: true,
+    timedPlugs: [{ s: 1, c: 3, dur: 12 }],
+    links: [[1, 15, 2, 3]],
+    sharkDens: [[2, 5], [2, 11]],
     map: {
       //        123456789012345678 123456789012345678 123456789012345678
-      ceil:   'T.......T.........|..................|........T.....vvv.',
-      air:    '...........oooo...|..................|..............ccc.',
-      enemy:  '........CCC.......|.......BBBBB......|..................',
-      ground: 'F#P#W##P###^^G^###|F###W#############|F###^^^^####P####X'
+      ceil:   'T.................|.T................|........T.........',
+      air:    '....ooo...ooo.....|...........ooo....|.....ooo..ooo.....',
+      enemy:  '......BBBB........|............CCC...|..................',
+      obj:    '..........K.......|..........D.......|.........K.....D..',
+      ground: 'F###^^^#####^^p#W#|F#P##^^G^^####p#W#|F#P##^^^###^^^###X'
     }
   }
 };
@@ -73,7 +80,10 @@ function buildLevel(def) {
   });
 
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
-              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], story: { poster: null, prints: [], cat: false } };
+              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], crates: [], wgates: [],
+              links: def.links || [], timedPlugs: def.timedPlugs || [], seqPlugs: def.seqPlugs || [],
+              sharkDens: (def.sharkDens || []).map(function (d) { return { s: d[0], c: d[1] }; }),
+              story: { intro: false, poster: null, prints: [], cat: false } };
 
   // nota: busca tramos seguidos del mismo simbolo dentro de una seccion
   function runs(row, s, chars, fn) {
@@ -119,9 +129,20 @@ function buildLevel(def) {
       pair(found.S, found.s, 'la boca (S)', L.surges);
     }
   }
+  // nota: objetos opcionales (K = caja flotante, D = compuerta que depende del nivel de agua)
+  if (rows.obj) {
+    for (let s = 0; s < SECTIONS; s++) {
+      for (let c = 1; c <= COLS; c++) {
+        const ch = rows.obj.charAt(s * COLS + c - 1);
+        if (ch === 'K') L.crates.push({ s: s, c: c });
+        if (ch === 'D') L.wgates.push({ s: s, c: c });
+      }
+    }
+  }
   // nota: historia del gato, las huellas solo caen sobre piso (#) y una de cada dos columnas
   const st = def.story;
   if (st) {
+    L.story.intro = !!st.intro;
     if (st.poster) L.story.poster = { s: st.poster[0], c: st.poster[1] };
     (st.prints || []).forEach(function (r) {
       for (let c = r[1]; c <= r[2]; c += 2) if (rows.ground.charAt(r[0] * COLS + c - 1) === '#') L.story.prints.push({ s: r[0], c: c });

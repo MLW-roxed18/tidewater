@@ -86,3 +86,20 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - The best time used for the comparison is read before the new result is saved (`prevBest`).
 - On the last level the title is "The cat is safe!" and there is a line with the total of best times, failed attempts and gems of all levels, once all three levels are cleared.
 - The fairness rating (1 to 5) and the buttons did not change. The saved progress and the `goal` event did not change either.
+
+## Changes for Blocks A, B, and C (v2.1)
+- **Block A (Design & Level Fixes):**
+  - Redesigned **Level 2** (`level.js`) with three distinct sections: Section 1 (falling gate + floating crate + timed plug), Section 2 (flooded start + water-level gate + gem), Section 3 (plug sequence 1-2-3 + crab + water surge).
+  - Redesigned **Level 3** (`level.js`) with a dedicated Dash onboarding stretch in Section 1, a timed plug + water-level gate + gem in Section 2, and a linked-plug + floating crate + 2-den shark arena in Section 3 (removing the unfair ceiling spikes near the final plug and goal).
+  - Tuned shark chase parameters (`CHASE_V = 148`, `CHASE_FAST = 205`, `TELE_T = 0.55`, `CHASE_REST = 1.15`), added directional lunge wake indicator, and restored `#keys` control hints in `index.html`.
+- **Block B (New Puzzles):**
+  - **Floating crate (`K`)**: rises with the water surface and acts as a moving platform.
+  - **Water-level gate (`D`)**: opens via a visible counterweight float as the zone's water level rises.
+  - **Linked plugs (`links`)**: toggling one plug flips its paired plug across zones with an animated conduit pulse.
+  - **Timed plugs (`timedPlugs`)**: show a radial countdown ring and automatically pop open when time runs out.
+  - **Plug sequence (`seqPlugs`)**: numbered pips require plugging in order `1 -> 2 -> 3` or reset on mistake.
+- **Block C (Animations):**
+  - Replaced the static wall poster with a skippable **animated cat escape intro** (`intro: true`) at the start of Tutorial and enlarged wet paw prints.
+  - Enabled the **level title banner** (`#lvltitle`) on entering each level.
+  - Added smooth plate depression, coin/gem pop-and-burst pickups, animated checkpoint flags, and an opening goal exit arch.
+  - Added distinct death animations per hazard cause (`gate`, `shark`, spikes) and an expanding ripple on respawn, an animated underwater **Dash** tutorial prompt (`C5`), and a **cat reunion ending** (`C6`) at the end of Level 3.
