@@ -1768,6 +1768,7 @@ class Level extends Phaser.Scene {
         if (hit(e.x, GY - 15 - e.lift, 64, 30) && this.hurt('crab', sec, time, e.x)) return true;
       } else {
         const yFly = GY - HIGH_H - 90, yS = this.surfAt(e.x) + 4; e.tm -= dt;
+        const prevBX = e.x;
         if (e.st === 'warn') this.alertT = time + 400;
         if (e.st === 'fly') {
           const sees = playerSwims && hi > 0.85 && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT;
@@ -1783,6 +1784,14 @@ class Level extends Phaser.Scene {
         else if (e.st === 'dive') { const p = 1 - Math.max(0, e.tm) / 0.3; e.y = yFly + (yS - yFly) * p * p; if (e.tm <= 0) { e.st = 'stay'; e.tm = 0.35; SFX.splash(); this.burst(e.x, yS, 0x9ad0ff, 8, 60, -60); } }
         else if (e.st === 'stay') { e.y = yS; if (e.tm <= 0) { e.st = 'rise'; e.tm = 0.7; } }
         else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
+        // nota: las compuertas de nivel de agua cuelgan del techo y llegan mas abajo que el vuelo del pelicano, asi que no las puede atravesar; se detiene en su borde y da la vuelta
+        this.wgates.forEach(function (wg) {
+          if (wg.bottom <= e.y - 6) return;
+          const L = wg.x - 24, R = wg.x + T + 24;
+          if (e.x > L && e.x < R) {
+            if (prevBX <= L) { e.x = L; e.dir = -1; } else if (prevBX >= R) { e.x = R; e.dir = 1; } else if (e.x < wg.x + T / 2) { e.x = L; e.dir = -1; } else { e.x = R; e.dir = 1; }
+          }
+        }, this);
         const x = e.x, y = e.y, d = e.dir, diving = e.st === 'dive' || e.st === 'stay';
         if (e.st === 'warn') { G.lineStyle(2, 0xcfe8ff, 0.5); G.strokeEllipse(x, yS, 44 + Math.sin(time / 90) * 8, 8); G.lineStyle(3, 0x070b10, 1); }
         const bv = this.birdVis(e, dt, time, yS, Math.max(0, 1 - Math.abs(this.player.x - e.x) / 700));
