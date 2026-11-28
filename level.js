@@ -1,17 +1,14 @@
 'use strict';
-/* LEVEL MAP
-   Edit the rows, save and reload the page. You do not need to touch game.js.
-   There are 3 sections of 18 columns. The '|' only separates sections.
-
-   ceil    v = ceiling spikes, T = pipe
-   air     o = coin up high (high water height), c = coin on the floor
-   enemy   C = crab, B = pelican (the length of the run is its patrol range)
-   ground  # = floor, ^ = spike pit, G = gem pillar (inside a pit),
-           W = wall, P = plug, p = plug already in, F = flag (checkpoint), X = goal
-*/
+// nota: mapa del nivel, editas las filas, guardas y recargas la pagina sin tocar game.js
+// son 3 secciones de 18 columnas y la barra | solo separa secciones
+// techo: v = picos del techo, T = tubo
+// aire: o = moneda arriba con agua alta, c = moneda en el piso
+// enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
+// suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
+// P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
 
 const LEVEL_MAP = {
-  // SECTION 1          SECTION 2          SECTION 3
+  // seccion 1          seccion 2          seccion 3
   //        123456789012345678 123456789012345678 123456789012345678
   ceil:   '.T..........T.....|..................|...vvv...T....vvv.',
   air:    '...oooo...........|...ooooo..........|...ccc..oooo......',
@@ -19,13 +16,13 @@ const LEVEL_MAP = {
   ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
 };
 
-// water zones (separated by the walls). true = starts with high water
+// nota: zonas de agua separadas por las paredes, true empieza con agua alta
 const START_HIGH = [false, false, true];
 
-// enemy speed (px/s)
+// nota: velocidad de los enemigos en px por segundo
 const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
-// reads the map and builds the lists that game.js uses
+// nota: lee el mapa y arma las listas que usa game.js
 const LEVEL = (function () {
   const rows = {};
   Object.keys(LEVEL_MAP).forEach(function (k) { rows[k] = LEVEL_MAP[k].replace(/[|\s]/g, ''); });
@@ -38,7 +35,7 @@ const LEVEL = (function () {
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
               coins: [], enemies: [], flags: [], goal: null, gem: null };
 
-  // finds runs of symbols within a section
+  // nota: busca tramos seguidos del mismo simbolo dentro de una seccion
   function runs(row, s, chars, fn) {
     let a = null;
     for (let c = 1; c <= COLS + 1; c++) {
