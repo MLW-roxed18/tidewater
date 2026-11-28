@@ -45,7 +45,7 @@ const params = new URLSearchParams(location.search);
 const VARIANT = params.get('cues') === 'inconsistent' ? 'inconsistent' : 'consistent';
 // nota: hitboxes con la tecla h o con ?debug=hitboxes
 // nota: medidor de agua junto a cada tapon, con ?gauge=off se apaga para comparar antes y despues
-const GAUGE = params.get('gauge') !== 'off';
+const GAUGE = params.get('gauge') === 'on';   // nota: el medidor ahora esta apagado por defecto (mucha carga visual); ?gauge=on lo enciende
 // nota: pista del anillo, si el jugador pasa HINT_AFTER segundos cerca de un tapon sin jalarlo el anillo pulsa; con ?hint=off se apaga
 const HINT = params.get('hint') !== 'off', HINT_AFTER = 8, HINT_RANGE = 6 * T;
 let SHOW_HIT = params.get('debug') === 'hitboxes';
@@ -1169,7 +1169,7 @@ class Level extends Phaser.Scene {
       }
     }
     this.dotG.clear(); this.dotG.lineStyle(2, 0x9ad0ff, 0.8);
-    PLUGS.forEach(function (p) {
+    if (GAUGE) PLUGS.forEach(function (p) {   // nota: la guia punteada del nivel alto va junto con el medidor (solo con ?gauge=on)
       if (this.lvlAt(colx(p.s, p.c) + T / 2) > 0.5) return;
       const x0 = colx(p.s, p.c) - T, y = GY - HIGH_H;
       for (let x = x0; x < x0 + 3 * T; x += 14) this.dotG.lineBetween(x, y, x + 7, y);
