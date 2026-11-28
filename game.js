@@ -1312,23 +1312,22 @@ class Level extends Phaser.Scene {
       SFX.climb(); log('climb', { section: sec + 1 });
     }
 
-    // nota: subirse a una caja desde el agua: nadando contra el costado de una caja que sobresale, el jugador salta sobre ella (como al trepar un muro)
-    this.crateT = this.crateT || 0;
+    // nota: subirse a una caja desde el agua: nadando junto a una caja que sobresale, al pulsar saltar el jugador trepa sobre ella (misma animacion que al trepar un muro); sin pulsar saltar la caja solo se empuja
     let crateNear = null;
-    if (floating && dir && !this.climb && !this.dead && time >= this.knockUntil) {
+    if (floating && !this.climb && !this.dead && time >= this.knockUntil && this.buffer > 0) {
       this.crates.forEach(function (cr) {
         const ctop = cr.rect.y - cr.h / 2, dxc = cr.rect.x - this.player.x;
         const rise = b.bottom - ctop;   // nota: cuanto sube la caja por encima de los pies del jugador
-        if (dxc * dir > 0 && Math.abs(dxc) < cr.w / 2 + b.width / 2 + 10 && rise > -6 && rise < 56) crateNear = { cr: cr, ctop: ctop };
+        const faces = dir ? dxc * dir > 0 : dxc * this.facing > 0;
+        if (faces && Math.abs(dxc) < cr.w / 2 + b.width / 2 + 14 && rise > -6 && rise < 70) crateNear = { cr: cr, ctop: ctop, side: dxc > 0 ? 1 : -1 };
       }, this);
     }
-    this.crateT = crateNear ? this.crateT + dt : 0;
-    if (crateNear && this.buffer > 0) {   // nota: solo salta si el jugador pulsa saltar; si no, empuja la caja
-      const rise = (b.bottom - crateNear.ctop) + 12;
-      this.climb = { wx: crateNear.cr.rect.x, side: dir, t0: time, crate: crateNear.cr };
+    if (crateNear) {
+      const rise = (b.bottom - crateNear.ctop) + 14;
+      this.climb = { wx: crateNear.cr.rect.x, side: crateNear.side, t0: time, crate: crateNear.cr };
       b.setAllowGravity(true);
-      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 20)));
-      this.buffer = 0; this.crateT = 0; this.floatingNow = false; this.coyote = 0; this.facing = dir;
+      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 24)));
+      this.buffer = 0; this.floatingNow = false; this.coyote = 0; this.facing = crateNear.side;
       this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
       SFX.climb(); log('crate_climb', { section: sec + 1 });
     }
@@ -1524,7 +1523,7 @@ class Level extends Phaser.Scene {
       return 'pull' + (pu < 0.5 ? 0 : pu < 0.75 ? 1 : 2);
     }
     if (this.climb) {
-      const top = GY - WALL_H, bt = b.bottom;
+      const top = this.climb.crate ? this.climb.crate.rect.y - this.climb.crate.h / 2 : GY - WALL_H, bt = b.bottom;   // nota: en una caja la pose se mide contra su borde de arriba
       if (bt > top + 24) return b.velocity.y < -60 ? 'jump1' : 'jump2';
       if (bt > top - 4) return 'pull0';
       return 'jump3';
