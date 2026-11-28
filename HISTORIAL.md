@@ -59,3 +59,10 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - We removed the text from the level: the "E" on the plugs (now it is a glowing ring), the checkpoint message and the level title.
 - We added the optional timer in Settings.
 - We added Vercel Speed Insights in `index.html`. It only loads when the game is hosted (not on localhost), and an ad blocker may block it without affecting the game. We also added an inline favicon so there is no `/favicon.ico` 404.
+
+## Changes for Activity 05 (v2)
+- Level 2 now has two Limbo-style traps, added with an optional `trap` row in `level.js` (`r`/`R` gate, `s`/`S` surge). Tutorial and Level 3 do not use it.
+- Falling gate: stepping on the plate (col 10) makes the gate (col 14) shake and drop after 0.85 s (`GATE_RATTLE`). The floor under it blinks red during the warning. It kills if it lands on the player, stays down 2.2 s as a wall, rises, and does not arm again until the player is 3 tiles away.
+- Water surge: stepping on the blue plate (col 16) starts a charge ring above the vent (col 17). After 1.2 s (`SURGE_CHARGE`) the vent floods the zone for 1.6 s (`SURGE_DUR`, `SURGE_Q`), and the ceiling spikes above it blink during the charge. The player has to keep moving to get out of the tunnel before the water floats them into the spikes.
+- The crab was removed from Level 2. The first wall moved to column 5 so the player lands before the gate plate.
+- New events: `trap_trigger` (`kind`: gate or surge), `surge_erupt`. New death causes: `gate` and `surge_spikes`.

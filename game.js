@@ -26,8 +26,11 @@ const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
 let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level.js
 const SHARK_DEN = { s: 2, c: 7 };
+// nota: trampas del nivel 2, tiempos en segundos (la reja y la oleada se arman en level.js con la fila trap)
+const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GATE_UP_Y = GY - 150;
+const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
 
-let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES;
+let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES, GATES, SURGES;
 function plugStartsOpen(p) { return !START_HIGH[p.z] && !PLUG_START_CLOSED.some(function (q) { return q.s === p.s && q.c === p.c; }); }
 
 // nota: variante del experimento con ?cues=inconsistent
@@ -191,6 +194,10 @@ const SFX = (function () {
     hurt: function () { tone(300, 0.2, 'sawtooth', 0.1, 0, 110); noise(0.16, 0.2, 1600, 300, 0, 0.8); },
     beat: function () { if (can('beat', 500)) { tone(70, 0.14, 'sine', 0.22, 0, 45); tone(62, 0.12, 'sine', 0.16, 0.17, 40); } },
     zap: function () { if (can('zap', 200)) noise(0.09, 0.1, 5200, 2400, 0, 2); },
+    rattle: function () { if (can('rattle', 110)) { noise(0.09, 0.16, 2800, 1200, 0, 2); tone(170 + Math.random() * 40, 0.06, 'square', 0.04, 0, 110); } },
+    slam: function () { noise(0.4, 0.4, 900, 120, 0, 0.8); tone(90, 0.35, 'sawtooth', 0.2, 0, 40); },
+    gurgle: function () { if (can('gurgle', 130)) { noise(0.12, 0.18, 700, 300, 0, 0.8); tone(220 + Math.random() * 80, 0.08, 'sine', 0.05, 0, 120); } },
+    surge: function () { noise(0.9, 0.35, 1200, 200, 0, 0.7); tone(80, 0.6, 'sine', 0.2, 0, 50); },
     ui: function () { tone(700, 0.05, 'square', 0.05); }
   };
   if (enabled) ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, api.unlock, { passive: true }); });
@@ -208,7 +215,7 @@ function applyLevel(id) {
   selectLevel(id);
   SC = LEVEL.secCols; NSEC = LEVEL.sections; LW = SC * NSEC * T;
   PITS = LEVEL.pits; CEIL_SPIKES = LEVEL.ceil; CEIL_SOLIDS = LEVEL.ceil; ENEMIES = LEVEL.enemies;
-  WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes;
+  WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes; GATES = LEVEL.gates; SURGES = LEVEL.surges;
   SHARK_ON = LEVEL.shark;
   ZB = [0, colx(WALLS[0].s, WALLS[0].c) + T / 2, colx(WALLS[1].s, WALLS[1].c) + T / 2, LW];
   PLUGS.forEach(function (p) { p.z = zoneOf(colx(p.s, p.c) + T / 2); });
@@ -327,7 +334,7 @@ const PADUI = {
 
 const LEVELS = [
   { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and get past the crab.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'Deeper tunnels, a wider pit and a crab waiting past the wall.', ready: true },
+  { id: 'level2', name: 'Level 2', desc: 'Rusty gates and a flooding vent. Read the trap, then keep moving.', ready: true },
   { id: 'level3', name: 'Level 3', desc: 'The flooded depths. Something is hunting in the water.', ready: true }
 ];
 let CURRENT_LEVEL = LEVELS[0];
@@ -748,7 +755,20 @@ class Level extends Phaser.Scene {
       const st = hazardStyle();
       drawSpikes(spikeG, x, yb, w, 1, st);
       this.hazards.push({ r: new Phaser.Geom.Rectangle(x + 4, yb, w - 8, SPIKE_H), kind: 'ceil' });
-      this.ceilObjs.push({ x: x, w: w, yb: yb, z: zoneOf(x + w / 2), st: st, warned: false });
+      const near = SURGES.some(function (v) { return v.s === c.s && Math.abs(v.c - (c.a + c.b) / 2) <= 5; });   // nota: picos que avisan con la oleada
+      this.ceilObjs.push({ x: x, w: w, yb: yb, z: zoneOf(x + w / 2), st: st, warned: false, surge: near });
+    }, this);
+
+    // nota: trampas del nivel 2, la reja cae y la oleada se carga antes de salir
+    this.trapG = this.add.graphics().setDepth(3.3);
+    this.surgeBusy = false; this.surgeAt = -1e9;
+    this.gates = GATES.map(function (g) {
+      const gx = colx(g.s, g.c), sol = addSolid(this, gx, 0, T, GY, 0x3a4550, 2.4).setVisible(false);
+      sol.body.enable = false;
+      return { s: g.s, x: gx, px: colx(g.s, g.pc) + T / 2, st: 'up', t: 0, bottom: GATE_UP_Y, armed: true, sol: sol, hz: hazardStyle() };
+    }, this);
+    this.surges = SURGES.map(function (v) {
+      return { s: v.s, x: colx(v.s, v.c) + T / 2, px: colx(v.s, v.pc) + T / 2, st: 'idle', t: 0 };
     }, this);
 
     this.waterG = this.add.graphics().setDepth(1.5);
@@ -864,6 +884,7 @@ class Level extends Phaser.Scene {
     const W = this.W, zOpen = [0, 0, 0], srcs = [], sinks = [];
     this.plugObjs.forEach(function (p) { if (p.open) { zOpen[p.z]++; sinks.push({ x: p.cx, q: WATER.QOUT }); } });
     for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN });
+    this.surges.forEach(function (v) { if (v.st === 'erupt') srcs.push({ x: v.x, q: SURGE_Q }); });   // nota: la oleada echa agua por la boca
     this.zOpen = zOpen;
     W.step(dt, srcs, sinks);
     if (this.gaugeG) {
@@ -1002,7 +1023,7 @@ class Level extends Phaser.Scene {
       const ppx = this.player.x;
       this.ceilObjs.forEach(function (o) {
         const lv = Math.max(this.lvlAt(o.x + 8), this.lvlAt(o.x + o.w / 2), this.lvlAt(o.x + o.w - 8));
-        const active = (!this.zOpen[o.z] && lv > 0.02) || lv > 0.8;
+        const active = (!this.zOpen[o.z] && lv > 0.02) || lv > 0.8 || (o.surge && this.surgeBusy);
         if (!active) { o.warned = false; return; }
         const gap = Math.max(o.x - ppx, ppx - (o.x + o.w), 0), close = gap < 7 * T;
         const pulse = 0.5 + 0.5 * Math.sin(time / (close ? 90 : 300)), on = Math.floor(time / (close ? 150 : 420)) % 2 === 0;
@@ -1026,6 +1047,7 @@ class Level extends Phaser.Scene {
       this.timerText.setText(Math.floor(tt / 60) + ':' + ('0' + Math.floor(tt % 60)).slice(-2) + '.' + Math.round((tt % 1) * 10));
     }
     this.updateDecor(time);
+    this.drawTraps(time);
     this.drawSkin(time);
     const PAD = this.readPad();
     if (Phaser.Input.Keyboard.JustDown(this.keys.m)) SFX.toggle();
@@ -1163,8 +1185,9 @@ class Level extends Phaser.Scene {
     }
     if (this.hp === 1) { this.drawHp(time); if (time - (this.lastBeat || 0) > 950) { this.lastBeat = time; SFX.beat(); } }
     if (this.updateEnemies(dt, pb, sec, time)) return;
+    if (this.updateTraps(dt, time, pb, sec)) return;
     for (let i = 0; i < this.hazards.length; i++) {
-      if (Phaser.Geom.Intersects.RectangleToRectangle(pb, this.hazards[i].r)) { this.die(this.hazards[i].kind + '_spikes', sec); return; }
+      if (Phaser.Geom.Intersects.RectangleToRectangle(pb, this.hazards[i].r)) { this.die(this.hazards[i].kind === 'ceil' && time - this.surgeAt < 6000 ? 'surge_spikes' : this.hazards[i].kind + '_spikes', sec); return; }
     }
     if (b.y > H + 40) { this.die('fall', sec); return; }
 
@@ -1472,6 +1495,106 @@ class Level extends Phaser.Scene {
     return false;
   }
 
+  resetTraps() {
+    this.gates.forEach(function (g) { g.st = 'up'; g.t = 0; g.bottom = GATE_UP_Y; g.armed = true; g.sol.body.enable = false; });
+    this.surges.forEach(function (v) { v.st = 'idle'; v.t = 0; });
+    this.surgeBusy = false;
+  }
+
+  // nota: avanza la reja y la oleada, devuelve true si el jugador murio
+  updateTraps(dt, time, pb, sec) {
+    const b = this.player.body, onGround = b.blocked.down && !this.floatingNow, px = this.player.x, hits = this.hitRects || (this.hitRects = []);
+    for (let i = 0; i < this.gates.length; i++) {
+      const g = this.gates[i], on = onGround && Math.abs(px - g.px) < T / 2;
+      if (g.st === 'up') {
+        if (!g.armed) { if (Math.abs(px - g.px) > 3 * T) g.armed = true; }
+        else if (on) { g.st = 'rattle'; g.t = 0; log('trap_trigger', { kind: 'gate', section: g.s + 1 }); SFX.rattle(); }
+      } else if (g.st === 'rattle') {
+        g.t += dt; SFX.rattle();
+        if (Math.random() < 0.5) this.burst(g.x + Math.random() * T, GATE_UP_Y - 6, 0x9aa5ad, 1, 14, 22);
+        if (g.t >= GATE_RATTLE) { g.st = 'fall'; g.t = 0; }
+      } else if (g.st === 'fall') {
+        g.t += dt; const u = Math.min(1, g.t / GATE_FALL); g.bottom = GATE_UP_Y + (GY - GATE_UP_Y) * u * u;
+        const r = new Phaser.Geom.Rectangle(g.x + 4, 0, T - 8, g.bottom); hits.push(r);
+        if (Phaser.Geom.Intersects.RectangleToRectangle(pb, r)) { this.die('gate', sec); return true; }
+        if (u >= 1) {
+          g.st = 'down'; g.t = 0; g.bottom = GY; g.sol.body.enable = true; SFX.slam(); rumble(120, 0.5);
+          this.cameras.main.shake(160, 0.005); this.burst(g.x + T / 2, GY - 2, 0xb8c4d0, 12, 80, -20);
+        }
+      } else if (g.st === 'down') {
+        g.t += dt; if (g.t >= GATE_DOWN) { g.st = 'rise'; g.t = 0; SFX.rattle(); }
+      } else if (g.st === 'rise') {
+        g.t += dt; const u = Math.min(1, g.t / GATE_RISE); g.bottom = GY + (GATE_UP_Y - GY) * u * (2 - u);
+        if (g.bottom < GY - 100) g.sol.body.enable = false;   // nota: la reja sigue siendo pared hasta que cabe el jugador
+        if (u >= 1) { g.st = 'up'; g.bottom = GATE_UP_Y; g.armed = false; g.sol.body.enable = false; }
+      }
+    }
+    let busy = false;
+    for (let i = 0; i < this.surges.length; i++) {
+      const v = this.surges[i], on = onGround && Math.abs(px - v.px) < T / 2;
+      if (v.st === 'idle') {
+        if (on) { v.st = 'charge'; v.t = 0; log('trap_trigger', { kind: 'surge', section: v.s + 1 }); SFX.gurgle(); }
+      } else if (v.st === 'charge') {
+        v.t += dt; busy = true; SFX.gurgle();
+        if (v.t >= SURGE_CHARGE) {
+          v.st = 'erupt'; v.t = 0; this.surgeAt = time; SFX.surge(); rumble(300, 0.5); this.cameras.main.shake(300, 0.004);
+          log('surge_erupt', { section: v.s + 1 });
+        }
+      } else if (v.st === 'erupt') {
+        v.t += dt; busy = true;
+        this.burst(v.x + (Math.random() - 0.5) * 18, GY - 10, 0xdff1ff, 2, 50, -90);
+        if (v.t >= SURGE_DUR) { v.st = 'cool'; v.t = 0; }
+      } else if (v.st === 'cool') {
+        v.t += dt; if (v.t > SURGE_COOL && Math.abs(px - v.px) > 3 * T) v.st = 'idle';
+      }
+    }
+    this.surgeBusy = busy;
+    return false;
+  }
+
+  // nota: dibuja las placas, la reja y la boca de la oleada, todo en rojo o azul como el resto de las pistas
+  drawTraps(time) {
+    const G = this.trapG; if (!G) return; G.clear();
+    this.gates.forEach(function (g) {
+      const pressed = g.st !== 'up' || !g.armed;
+      G.fillStyle(0x040b10, 1); G.fillRect(g.px - 20, GY, 40, 4);
+      G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - (pressed ? 2 : 5), 36, pressed ? 2 : 5);
+      G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - (pressed ? 2 : 5), 8, pressed ? 2 : 3);   // nota: marca roja de peligro
+      const sh = g.st === 'rattle' ? Math.sin(time / 28) * 2 : 0, gx = g.x + sh, bt = g.bottom;
+      if (g.st === 'rattle' || g.st === 'fall') {   // nota: zona roja en el piso, igual que el aviso de los picos
+        const k = 0.5 + 0.5 * Math.sin(time / 60);
+        G.fillStyle(0xe63946, 0.14 + 0.3 * k); G.fillRect(g.x, GATE_UP_Y, T, GY - GATE_UP_Y);
+      }
+      G.fillStyle(0x1c2630, 1); G.fillRect(gx - 3, 0, T + 6, 10);
+      G.fillStyle(0x16202a, 0.55); G.fillRect(gx + 2, 0, T - 4, bt);
+      G.lineStyle(3, 0x56626e, 1);
+      for (let bx = 5; bx < T; bx += 8) G.lineBetween(gx + bx, 0, gx + bx, bt);
+      G.lineStyle(4, 0x3c4853, 1); G.lineBetween(gx, bt - 34, gx + T, bt - 34); G.lineBetween(gx, bt - 90, gx + T, bt - 90);
+      G.lineStyle(2, 0x7a8791, 0.8); G.lineBetween(gx, bt - 36, gx + T, bt - 36);
+      drawSpikes(G, gx, bt - SPIKE_H, T, 1, g.hz);
+    }, this);
+    this.surges.forEach(function (v) {
+      const pressed = v.st === 'charge' || v.st === 'erupt' || v.st === 'cool';
+      G.fillStyle(0x040b10, 1); G.fillRect(v.px - 20, GY, 40, 4);
+      G.fillStyle(pressed ? 0x1a4f8a : 0x2f80ed, 1); G.fillRect(v.px - 18, GY - (pressed ? 2 : 5), 36, pressed ? 2 : 5);
+      G.fillStyle(0xbfe3ff, 0.8); G.fillRect(v.px - 4, GY - (pressed ? 2 : 5), 8, pressed ? 2 : 3);
+      const sh = v.st === 'charge' ? Math.sin(time / 30) * (1 + v.t) : 0;
+      G.fillStyle(0x040b10, 1); G.fillRoundedRect(v.x - 20, GY - 3, 40, 7, 2);
+      G.fillStyle(0x3b4a57, 1); G.fillRect(v.x - 17 + sh, GY - 8, 34, 6);
+      G.lineStyle(2, 0x9ad0ff, 0.9); for (let bx = -12; bx <= 12; bx += 8) G.lineBetween(v.x + bx + sh, GY - 8, v.x + bx + sh, GY - 2);
+      if (v.st === 'charge') {   // nota: anillo de carga encima de la boca, se llena y pasa de azul a amarillo
+        const f = Math.min(1, v.t / SURGE_CHARGE), cy = GY - 52;
+        G.fillStyle(0x06121a, 0.7); G.fillCircle(v.x, cy, 17);
+        G.lineStyle(5, f > 0.7 ? 0xffd166 : 0x58b4e8, 1); G.beginPath(); G.arc(v.x, cy, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false); G.strokePath();
+        G.fillStyle(0xdff1ff, 0.5 + 0.3 * Math.sin(time / 60)); G.fillCircle(v.x, GY - 14 - f * 6, 3 + f * 3);
+      } else if (v.st === 'erupt') {
+        const k = 0.8 + 0.2 * Math.sin(time / 40), top = GY - HIGH_H - 40, wd = 22 * k;
+        G.fillStyle(0x2f80ed, 0.6); G.fillRect(v.x - wd / 2, top, wd, GY - top);
+        G.fillStyle(0xdff1ff, 0.55); G.fillRect(v.x - wd / 4, top, wd / 2, GY - top);
+      }
+    }, this);
+  }
+
   resetEnemies() {
     this.en.forEach(function (e) { e.x = e.x0 + 20; e.dir = 1; e.st = 'fly'; e.tm = 2 + Math.random() * 2; e.y = 0; if (e.t === 'crab') crabInit(e); else birdInit(e); });
     Object.assign(this.shark, { st: 'hide', cd: 3, tm: 0, splashed: false });
@@ -1541,7 +1664,7 @@ class Level extends Phaser.Scene {
 
   respawn() {
     document.body.classList.remove('dead');
-    this.resetEnemies();
+    this.resetEnemies(); this.resetTraps();
     // nota: vuelve a la ultima bandera y reinicia el agua
     for (let z = 0; z < NZ; z++) {
       if (ZB[z + 1] > this.flagX[this.checkpoint]) {

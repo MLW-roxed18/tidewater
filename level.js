@@ -5,6 +5,8 @@
 // techo: v = picos del techo, T = tubo
 // aire: o = moneda arriba con agua alta, c = moneda en el piso
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
+// trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
+// s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
 // P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
 
@@ -24,16 +26,19 @@ const LEVEL_DEFS = {
       ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
     }
   },
-  // nota: borrador del nivel 2, usa piezas que ya funcionan en el tutorial y agrega una fosa antes de la primera pared
+  // nota: nivel 2 tipo Limbo, despues de la pared 1 hay una reja que cae (placa en la col 10, reja en la 14)
+  // y un tunel corto de picos con una oleada de agua que se carga (placa en la col 16, boca en la 17, picos 17-18)
+  // el cangrejo se quito de este nivel para que el jugador solo lea las trampas, vuelve en el nivel 3
   level2: {
     startHigh: [false, false, true],
     shark: false,
     map: {
       //        123456789012345678 123456789012345678 123456789012345678
-      ceil:   '.T............T...|..................|....vvv..T....vvv.',
-      air:    '....oooo..........|...ooooo..........|....ccc.oooo......',
-      enemy:  '............CCCCC.|.............BBBB.|..................',
-      ground: 'F#P#^^^#W#########|FP#^^G^^#p#W######|FP#####P^^^^P####X'
+      ceil:   '.T..............vv|........T.........|....vvv..T....vvv.',
+      air:    '..oooo.......c..c.|...ooooo..........|....ccc.oooo......',
+      enemy:  '..................|.............BBBB.|..................',
+      trap:   '.........r...R.sS.|..................|..................',
+      ground: 'F#P#W#############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
     }
   },
   // nota: borrador del nivel 3, la zona final empieza con agua alta y el tiburon esta encendido
@@ -62,7 +67,7 @@ function buildLevel(def) {
   });
 
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
-              coins: [], enemies: [], flags: [], goal: null, gem: null };
+              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [] };
 
   // nota: busca tramos seguidos del mismo simbolo dentro de una seccion
   function runs(row, s, chars, fn) {
@@ -90,6 +95,22 @@ function buildLevel(def) {
       if (t === 'T') L.pipes.push({ s: s, c: c });
       if (a === 'o') L.coins.push({ s: s, c: c, low: false });
       if (a === 'c') L.coins.push({ s: s, c: c, low: true });
+    }
+  }
+  // nota: trampas, cada reja o boca busca la placa mas cercana de su misma seccion
+  if (rows.trap) {
+    for (let s = 0; s < SECTIONS; s++) {
+      const found = { r: [], R: [], s: [], S: [] };
+      for (let c = 1; c <= COLS; c++) { const ch = rows.trap.charAt(s * COLS + c - 1); if (found[ch]) found[ch].push(c); }
+      const pair = function (targets, plates, name, out) {
+        targets.forEach(function (c) {
+          if (!plates.length) throw new Error('level.js: ' + name + ' en la seccion ' + (s + 1) + ' columna ' + c + ' no tiene placa');
+          const pc = plates.reduce(function (a, b) { return Math.abs(b - c) < Math.abs(a - c) ? b : a; });
+          out.push({ s: s, c: c, pc: pc });
+        });
+      };
+      pair(found.R, found.r, 'la reja (R)', L.gates);
+      pair(found.S, found.s, 'la boca (S)', L.surges);
     }
   }
   if (!L.goal) throw new Error('level.js: falta la meta (X) en la fila ground');
