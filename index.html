@@ -9,7 +9,7 @@
 <style>
   html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 30%,#12324a,#06121a 70%);color:#e8f1f8;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;overflow:hidden}
   #game{position:fixed;inset:0}
-  #keys{position:fixed;left:0;right:0;bottom:6px;text-align:center;font-size:12px;opacity:.7;letter-spacing:.02em;text-shadow:0 1px 3px #000;pointer-events:none}
+  #keys{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;max-width:96vw;text-align:center;font-size:13px;color:#dbe9f3;padding:3px 12px;border-radius:12px;background:rgba(6,18,26,.62);letter-spacing:.02em;text-shadow:0 1px 3px #000;pointer-events:none}
   #touch{display:none;position:fixed;left:0;right:0;bottom:10px;justify-content:space-between;padding:0 14px;z-index:5}
   #touch div{display:flex;gap:10px}
   #touch button{width:64px;height:64px;border-radius:50%;border:2px solid #9ad0ff;background:rgba(47,128,237,.35);color:#fff;font-size:22px}
@@ -74,8 +74,9 @@
   button.msel{outline:3px solid #ffd166;outline-offset:3px;background:#1d4f73}
   #panel label.msel{outline:2px solid #ffd166;outline-offset:4px;border-radius:6px}
   #panel button{margin-top:2px}
-  #levels{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;flex-direction:column;gap:26px;background:radial-gradient(ellipse at 50% 30%,#12324a,#06121a 70%)}
+  #levels{position:fixed;inset:0;z-index:15;display:none;align-items:center;flex-direction:column;gap:26px;padding:16px 0;box-sizing:border-box;overflow-y:auto;background:radial-gradient(ellipse at 50% 30%,#12324a,#06121a 70%)}
   #levels h2{margin:0;font-size:32px;font-weight:300;letter-spacing:.22em;text-transform:uppercase;color:#cdd6dc}
+  #levels>h2{margin-top:auto}#levels>#lv-back{margin-bottom:auto;flex-shrink:0}#cards{flex-shrink:0}
   #cards{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;padding:0 16px}
   .card{position:relative;width:208px;min-height:236px;padding:18px 16px;box-sizing:border-box;border-radius:14px;border:2px solid #2f5f86;background:rgba(18,50,74,.75);color:#e8f1f8;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:8px;font:inherit;transition:transform .12s,border-color .12s,background .12s}
   .card .num{width:34px;height:34px;border-radius:50%;border:2px solid #9ad0ff;display:flex;align-items:center;justify-content:center;font-weight:700;color:#9ad0ff}
@@ -102,6 +103,9 @@
   #lowhp{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(230,57,70,.6)}
   body.lowhp #lowhp{animation:hb 1s ease-in-out infinite}
   @keyframes hb{0%,100%{opacity:.12}15%{opacity:.85}30%{opacity:.22}45%{opacity:.6}}
+  #rotate{display:none;position:fixed;left:12px;right:12px;top:50%;transform:translateY(-50%);z-index:6;text-align:center;padding:14px 16px;border-radius:12px;background:rgba(6,18,26,.88);border:1px solid #9ad0ff;color:#dfe8ee;font-size:15px;pointer-events:none}
+  @media (orientation:portrait) and (max-width:700px){#rotate{display:block}}
+  @media (max-height:430px){#levels{gap:10px;padding:10px 0}#levels h2{font-size:22px}.card{min-height:0;padding:12px 14px;gap:4px}.card h3{font-size:20px}.card p{font-size:12px}#lv-back{padding:6px 18px!important;font-size:16px!important}}
   @media (max-width:600px){#title h1{font-size:44px}.card{width:100%;min-height:0}#lvltitle h2{font-size:34px}}
   body:not(.color)::after{content:"";position:fixed;inset:0;z-index:9;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 50%,rgba(0,0,0,.55) 100%)}
 </style>
@@ -109,6 +113,7 @@
 <body>
 <div id="game"></div>
 <div id="keys"></div>
+<div id="rotate">Rotate your phone to landscape to play</div>
 <div id="prog"><i id="prog-dot"></i></div>
 <div id="title"><div class="w w1"></div><div class="w w2"></div><div class="w w3"></div><div id="bubs"></div>
   <div class="tbox"><h1>TIDEWATER</h1><p class="sub">drainage tunnel &middot; puzzle platformer</p>

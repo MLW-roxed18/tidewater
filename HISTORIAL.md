@@ -107,3 +107,8 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 ## Fixes after the first playtest (v2.1)
 - The crate can now be pushed by walking into it (`pushCrate`, `PUSH_V = 70`). With low water it stops at the edge of a pit. With high water it floats and can cross a pit like a raft. If the water drops while it is over a pit, it slides back to the nearest edge. It goes back to its place when the player respawns, and it cannot pass walls or closed water gates. New event: `crate_push`.
 - `fmtTime(ms)` of the end screen was renamed `fmtClock`. Before, it replaced the `fmtTime(s)` of the level select and the best times looked wrong there.
+
+## Layout fixes (v2.2)
+- Level select no longer gets cut off on short screens (phone in landscape): the screen scrolls if needed, and below 430 px of height the title, cards and Back button are smaller so everything fits.
+- The controls hint at the bottom is bigger, brighter and has a dark pill behind it, so it can be read over the level.
+- On a phone held upright (portrait, under 700 px wide) a message asks to rotate to landscape, because the game is tiny in portrait.
