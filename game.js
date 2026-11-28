@@ -1323,7 +1323,7 @@ class Level extends Phaser.Scene {
       }, this);
     }
     this.crateT = crateNear ? this.crateT + dt : 0;
-    if (crateNear && (this.crateT > 0.1 || this.buffer > 0)) {
+    if (crateNear && this.buffer > 0) {   // nota: solo salta si el jugador pulsa saltar; si no, empuja la caja
       const rise = (b.bottom - crateNear.ctop) + 12;
       this.climb = { wx: crateNear.cr.rect.x, side: dir, t0: time, crate: crateNear.cr };
       b.setAllowGravity(true);
