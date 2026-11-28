@@ -1312,26 +1312,6 @@ class Level extends Phaser.Scene {
       SFX.climb(); log('climb', { section: sec + 1 });
     }
 
-    // nota: subirse a una caja desde el agua: nadando junto a una caja que sobresale, al pulsar saltar el jugador trepa sobre ella (misma animacion que al trepar un muro); sin pulsar saltar la caja solo se empuja
-    let crateNear = null;
-    if (floating && !this.climb && !this.dead && time >= this.knockUntil && this.buffer > 0) {
-      this.crates.forEach(function (cr) {
-        const ctop = cr.rect.y - cr.h / 2, dxc = cr.rect.x - this.player.x;
-        const rise = b.bottom - ctop;   // nota: cuanto sube la caja por encima de los pies del jugador
-        const faces = dir ? dxc * dir > 0 : dxc * this.facing > 0;
-        if (faces && Math.abs(dxc) < cr.w / 2 + b.width / 2 + 14 && rise > -6 && rise < 70) crateNear = { cr: cr, ctop: ctop, side: dxc > 0 ? 1 : -1 };
-      }, this);
-    }
-    if (crateNear) {
-      const rise = (b.bottom - crateNear.ctop) + 14;
-      this.climb = { wx: crateNear.cr.rect.x, side: crateNear.side, t0: time, crate: crateNear.cr };
-      b.setAllowGravity(true);
-      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 24)));
-      this.buffer = 0; this.floatingNow = false; this.coyote = 0; this.facing = crateNear.side;
-      this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
-      SFX.climb(); log('crate_climb', { section: sec + 1 });
-    }
-
     // nota: regresar a la zona anterior: pegado al muro por su lado de abajo, con agua alta del otro lado, el jugador trepa por el muro como escalera
     this.ladderT = this.ladderT || 0;
     let ladderWall = null;
@@ -1352,6 +1332,28 @@ class Level extends Phaser.Scene {
     const jumpDown = k.up.isDown || k.w.isDown || k.space.isDown || TOUCH.jump || PAD.jump;
     if (jumpDown && !this.jumpWas) this.buffer = BUFFER_S; else this.buffer -= dt;
     this.jumpWas = jumpDown;
+    // nota: subirse a una caja desde el agua (va despues de leer el salto y antes del rebote de nado, que gasta la pulsacion): nadando junto a una caja que sobresale, al pulsar saltar el jugador trepa sobre ella (misma animacion que al trepar un muro); sin pulsar saltar la caja solo se empuja
+    let crateNear = null;
+    if (floating && !this.climb && !this.dead && time >= this.knockUntil && this.buffer > 0) {
+      this.crates.forEach(function (cr) {
+        const ctop = cr.rect.y - cr.h / 2, dxc = cr.rect.x - this.player.x;
+        const rise = b.bottom - ctop;   // nota: cuanto sube la caja por encima de los pies del jugador
+        const side = dxc > 0 ? 1 : -1, faces = dir ? dxc * dir > 0 : dxc * this.facing > 0;
+        // ojo: nadando el cuerpo es ancho y no esta centrado en el jugador, asi que la distancia se mide entre el borde del cuerpo y el borde de la caja
+        const gap = side > 0 ? (cr.rect.x - cr.w / 2) - b.right : b.left - (cr.rect.x + cr.w / 2);
+        if (faces && gap < 26 && gap > -30 && rise > -10 && rise < 80) crateNear = { cr: cr, ctop: ctop, side: side };
+      }, this);
+    }
+    if (crateNear) {
+      const rise = (b.bottom - crateNear.ctop) + 14;
+      this.climb = { wx: crateNear.cr.rect.x, side: crateNear.side, t0: time, crate: crateNear.cr };
+      b.setAllowGravity(true);
+      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 24)));
+      this.buffer = 0; this.floatingNow = false; this.coyote = 0; this.facing = crateNear.side;
+      this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
+      SFX.climb(); log('crate_climb', { section: sec + 1 });
+    }
+
     if (b.blocked.down || b.touching.down) this.coyote = COYOTE_S; else this.coyote -= dt;
     if (this.buffer > 0 && this.coyote > 0 && !floating && !this.climb) {
       b.setVelocityY(JUMP_V); this.buffer = 0; this.coyote = 0;
