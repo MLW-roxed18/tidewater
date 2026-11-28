@@ -103,3 +103,7 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
   - Enabled the **level title banner** (`#lvltitle`) on entering each level.
   - Added smooth plate depression, coin/gem pop-and-burst pickups, animated checkpoint flags, and an opening goal exit arch.
   - Added distinct death animations per hazard cause (`gate`, `shark`, spikes) and an expanding ripple on respawn, an animated underwater **Dash** tutorial prompt (`C5`), and a **cat reunion ending** (`C6`) at the end of Level 3.
+
+## Fixes after the first playtest (v2.1)
+- The crate can now be pushed by walking into it (`pushCrate`, `PUSH_V = 70`). With low water it stops at the edge of a pit. With high water it floats and can cross a pit like a raft. If the water drops while it is over a pit, it slides back to the nearest edge. It goes back to its place when the player respawns, and it cannot pass walls or closed water gates. New event: `crate_push`.
+- `fmtTime(ms)` of the end screen was renamed `fmtClock`. Before, it replaced the `fmtTime(s)` of the level select and the best times looked wrong there.

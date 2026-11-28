@@ -27,6 +27,7 @@ const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
 let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level.js
 const SHARK_DEN = { s: 2, c: 7 };
 // nota: trampas del nivel 2, tiempos en segundos (la reja y la oleada se arman en level.js con la fila trap)
+const PUSH_V = 70;   // nota: velocidad de la caja cuando el jugador la empuja
 const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GATE_UP_Y = GY - 150;
 // nota: dash bajo el agua (solo en niveles con dash: true) y tiburon que persigue, tiempos en segundos
 const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // nota: velocidad, duracion, recarga y gracia despues de terminar
@@ -402,7 +403,7 @@ function padEnd(P) {
   } else if (P.ok) document.getElementById('again').click();
 }
 // nota: tiempo en m:ss.d
-function fmtTime(ms) { const t = Math.floor(ms / 100) / 10, m = Math.floor(t / 60); return m + ':' + ('0' + Math.floor(t % 60)).slice(-2) + '.' + Math.round((t % 1) * 10); }
+function fmtClock(ms) { const t = Math.floor(ms / 100) / 10, m = Math.floor(t / 60); return m + ':' + ('0' + Math.floor(t % 60)).slice(-2) + '.' + Math.round((t % 1) * 10); }
 // nota: pantalla final con tarjetas de tiempo, intentos fallidos, gema y monedas; el record sale de la partida anterior
 function fillEndStats(stats) {
   const best = stats.prevBest, isNew = best === undefined || best === null || stats.time < best, tie = best !== undefined && best !== null && stats.time === best;
@@ -410,13 +411,13 @@ function fillEndStats(stats) {
   const gemsDone = LEVELS.filter(function (l) { return prog[l.id] && prog[l.id].gem; }).length;
   const tile = function (cls, label, val, sub) { return '<div class="tile ' + cls + '"><small>' + label + '</small><b>' + val + '</b><em>' + (sub || '') + '</em></div>'; };
   let html = '<div class="tiles">' +
-    tile(isNew && best !== undefined && best !== null ? 'new' : '', 'Time', '<span data-count="' + stats.ms + '" data-kind="time">' + fmtTime(stats.ms) + '</span>', best === undefined || best === null ? 'First clear' : isNew ? 'New best!' : tie ? 'Same as best' : 'Best ' + fmtTime(best * 1000)) +
+    tile(isNew && best !== undefined && best !== null ? 'new' : '', 'Time', '<span data-count="' + stats.ms + '" data-kind="time">' + fmtClock(stats.ms) + '</span>', best === undefined || best === null ? 'First clear' : isNew ? 'New best!' : tie ? 'Same as best' : 'Best ' + fmtClock(best * 1000)) +
     tile('', 'Failed attempts', '<span data-count="' + stats.deaths + '" data-kind="int">' + stats.deaths + '</span>', stats.deaths === 0 ? 'Clean run' : '') +
     tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', stats.gem ? 'Found (' + gemsDone + '/' + LEVELS.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + LEVELS.length + ' in all levels)') +
     tile('', 'Coins', stats.coins + '/' + stats.coinTotal, stats.coins === stats.coinTotal ? 'All of them' : '') + '</div>';
   if (lastLevel && LEVELS.every(function (l) { return prog[l.id] && prog[l.id].done; })) {
     let t = 0, d = 0; LEVELS.forEach(function (l) { t += prog[l.id].best || 0; d += prog[l.id].deaths || 0; });
-    html += '<div class="endtot">All levels: ' + fmtTime(t * 1000) + ' total of best times \u00B7 ' + d + ' failed attempts \u00B7 ' + gemsDone + '/' + LEVELS.length + ' gems</div>';
+    html += '<div class="endtot">All levels: ' + fmtClock(t * 1000) + ' total of best times \u00B7 ' + d + ' failed attempts \u00B7 ' + gemsDone + '/' + LEVELS.length + ' gems</div>';
   }
   document.getElementById('end-stats').innerHTML = html;
   document.getElementById('end-title').textContent = lastLevel ? 'The cat is safe!' : 'Level complete!';
@@ -424,7 +425,7 @@ function fillEndStats(stats) {
   if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     Array.prototype.forEach.call(document.querySelectorAll('#end-stats [data-count]'), function (el) {
       const to = Number(el.dataset.count), t0 = performance.now(), dur = 700;
-      (function step(now) { const k = Math.min(1, (now - t0) / dur), v = to * (1 - Math.pow(1 - k, 3)); el.textContent = el.dataset.kind === 'time' ? fmtTime(v) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
+      (function step(now) { const k = Math.min(1, (now - t0) / dur), v = to * (1 - Math.pow(1 - k, 3)); el.textContent = el.dataset.kind === 'time' ? fmtClock(v) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
     });
   }
 }
@@ -1809,7 +1810,8 @@ class Level extends Phaser.Scene {
   updateObjects(dt, time) {
     const G = this.objG; if (!G) return; G.clear();
     this.crates.forEach(function (cr) {
-      const surf = this.surfAt(cr.x), lv = this.lvlAt(cr.x);
+      this.pushCrate(cr, dt, time);
+      const surf = this.surfAt(cr.rect.x), lv = this.lvlAt(cr.rect.x);
       const bob = lv > 0.15 ? Math.sin(time / 340 + cr.bob) * 2.2 : 0;
       const targetCenterY = Math.min(GY - cr.h / 2, surf - 6 + bob);
       const dy = targetCenterY - cr.rect.y;
@@ -1844,6 +1846,38 @@ class Level extends Phaser.Scene {
       G.lineStyle(1.5, 0xdff1ff, 0.55); G.lineBetween(fx, fy, fx, 14); G.lineBetween(fx, 14, gx + T / 2, 14);
       G.fillStyle(nowOpen ? 0x52b788 : 0x58b4e8, 1); G.fillCircle(fx, fy, 6);
     }, this);
+  }
+
+  // nota: el jugador empuja la caja caminando contra ella; sobre agua alta flota y cruza fosas, con agua baja no pasa de un borde
+  pushCrate(cr, dt, time) {
+    const r = cr.rect, hw = cr.w / 2, pb = this.player.body, dirIn = this.inputDir || 0, lv = this.lvlAt(r.x);
+    const floating = lv > 0.35;
+    const pitAt = function (x) { return PITS.some(function (p) { const x0 = colx(p.s, p.a), x1 = colx(p.s, p.b) + T; return x > x0 - 4 && x < x1 + 4; }); };
+    const blocked = function (nx, scene) {
+      if (nx - hw < 0 || nx + hw > LW) return true;
+      if (WALLS.some(function (wl) { const wx = colx(wl.s, wl.c); return nx + hw > wx && nx - hw < wx + T; })) return true;
+      if (scene.wgates.some(function (wg) { return wg.open < 0.85 && nx + hw > wg.x && nx - hw < wg.x + T; })) return true;
+      if (!floating && pitAt(nx)) return true;
+      return false;
+    };
+    cr.moving = false;
+    if (dirIn && !this.dead && !this.cutscene && !this.done) {
+      const dx = r.x - this.player.x, side = dx > 0 ? 1 : -1;
+      const vOverlap = pb.bottom > r.y - cr.h / 2 + 8 && pb.top < r.y + cr.h / 2 - 8;
+      if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
+        const nx = r.x + dirIn * PUSH_V * dt;
+        if (!blocked(nx, this)) { r.x = nx; cr.moving = true; }
+      }
+    }
+    // nota: si el agua baja con la caja encima de una fosa, se desliza al borde mas cercano
+    if (!floating && pitAt(r.x)) {
+      const p = PITS.filter(function (q) { const x0 = colx(q.s, q.a), x1 = colx(q.s, q.b) + T; return r.x > x0 - 4 && r.x < x1 + 4; })[0];
+      const mid = (colx(p.s, p.a) + colx(p.s, p.b) + T) / 2; r.x += (r.x < mid ? -1 : 1) * 140 * dt;
+    }
+    if (cr.moving && time - (cr.lastPush || 0) > 260) {
+      cr.lastPush = time; SFX.step(false); this.burst(r.x - dirIn * hw, r.y + cr.h / 2, 0xb8c4d0, 2, 18, -6);
+      if (!cr.pushLogged) { cr.pushLogged = true; log('crate_push', { section: cr.s + 1 }); }
+    }
   }
 
   // nota: banderas de checkpoint animadas y arco de salida (C3)
@@ -2018,6 +2052,7 @@ class Level extends Phaser.Scene {
   }
 
   resetTraps() {
+    this.crates.forEach(function (cr) { if (cr.rect.x > this.flagX[this.checkpoint] - T) { cr.rect.x = cr.x; cr.moving = false; } }, this);
     this.gates.forEach(function (g) { g.st = 'up'; g.t = 0; g.bottom = GATE_UP_Y; g.armed = true; g.sol.body.enable = false; });
     this.surges.forEach(function (v) { v.st = 'idle'; v.t = 0; });
     this.surgeBusy = false;
