@@ -18,6 +18,18 @@
   #rate{display:flex;gap:8px}
   #rate button,#again{padding:10px 16px;font-size:18px;border-radius:8px;border:2px solid #9ad0ff;background:#12324a;color:#fff;cursor:pointer}
   #thanks{display:none}
+  #end-stats{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .tiles{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .tile{min-width:112px;padding:12px 16px;border:2px solid #2d6a94;border-radius:12px;background:#0d2536;color:#e8f1f8;opacity:0;transform:translateY(8px);animation:tile-in .45s ease forwards}
+  .tile:nth-child(2){animation-delay:.12s}.tile:nth-child(3){animation-delay:.24s}.tile:nth-child(4){animation-delay:.36s}
+  .tile b{display:block;font-size:30px;font-variant-numeric:tabular-nums;line-height:1.15}
+  .tile small{display:block;opacity:.7;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+  .tile em{display:block;font-style:normal;font-size:12px;color:#9ad0ff;min-height:16px;margin-top:2px}
+  .tile.new{border-color:#ffd166}.tile.new em{color:#ffd166}
+  .tile.gem.on b{color:#b98cff}.tile.gem.off b{color:#4b5b69}
+  .endtot{font-size:14px;color:#9ad0ff;opacity:.9}
+  @keyframes tile-in{to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.tile{animation:none;opacity:1;transform:none}}
   #rate button.sel{outline:3px solid #ffd166;outline-offset:2px;background:#1d4f73}
   #mute{position:fixed;top:10px;right:12px;z-index:11;width:38px;height:38px;border-radius:50%;border:2px solid #9ad0ff;background:rgba(18,50,74,.7);color:#fff;font-size:18px;cursor:pointer;padding:0;line-height:1}
   #mute:hover{background:#1d4f73}
@@ -118,7 +130,7 @@
   <div><button id="t-dash">≋</button><button id="t-pull">○</button><button id="t-jump">▲</button></div>
 </div>
 <div id="end">
-  <h2>Level complete!</h2>
+  <h2 id="end-title">Level complete!</h2>
   <div id="end-stats"></div>
   <div id="rate-wrap">
     <p>How fair did failing feel?<br><small>1 = very unfair · 5 = very fair</small></p>

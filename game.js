@@ -378,10 +378,37 @@ function padEnd(P) {
     if (P.ok && ENDUI.sel > 0) document.querySelector('#rate button[data-v="' + ENDUI.sel + '"]').click();
   } else if (P.ok) document.getElementById('again').click();
 }
+// nota: tiempo en m:ss.d
+function fmtTime(ms) { const t = Math.floor(ms / 100) / 10, m = Math.floor(t / 60); return m + ':' + ('0' + Math.floor(t % 60)).slice(-2) + '.' + Math.round((t % 1) * 10); }
+// nota: pantalla final con tarjetas de tiempo, intentos fallidos, gema y monedas; el record sale de la partida anterior
+function fillEndStats(stats) {
+  const best = stats.prevBest, isNew = best === undefined || best === null || stats.time < best, tie = best !== undefined && best !== null && stats.time === best;
+  const lastLevel = LEVELS.indexOf(CURRENT_LEVEL) === LEVELS.length - 1, prog = loadProgress();
+  const gemsDone = LEVELS.filter(function (l) { return prog[l.id] && prog[l.id].gem; }).length;
+  const tile = function (cls, label, val, sub) { return '<div class="tile ' + cls + '"><small>' + label + '</small><b>' + val + '</b><em>' + (sub || '') + '</em></div>'; };
+  let html = '<div class="tiles">' +
+    tile(isNew && best !== undefined && best !== null ? 'new' : '', 'Time', '<span data-count="' + stats.ms + '" data-kind="time">' + fmtTime(stats.ms) + '</span>', best === undefined || best === null ? 'First clear' : isNew ? 'New best!' : tie ? 'Same as best' : 'Best ' + fmtTime(best * 1000)) +
+    tile('', 'Failed attempts', '<span data-count="' + stats.deaths + '" data-kind="int">' + stats.deaths + '</span>', stats.deaths === 0 ? 'Clean run' : '') +
+    tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', stats.gem ? 'Found (' + gemsDone + '/' + LEVELS.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + LEVELS.length + ' in all levels)') +
+    tile('', 'Coins', stats.coins + '/' + stats.coinTotal, stats.coins === stats.coinTotal ? 'All of them' : '') + '</div>';
+  if (lastLevel && LEVELS.every(function (l) { return prog[l.id] && prog[l.id].done; })) {
+    let t = 0, d = 0; LEVELS.forEach(function (l) { t += prog[l.id].best || 0; d += prog[l.id].deaths || 0; });
+    html += '<div class="endtot">All levels: ' + fmtTime(t * 1000) + ' total of best times \u00B7 ' + d + ' failed attempts \u00B7 ' + gemsDone + '/' + LEVELS.length + ' gems</div>';
+  }
+  document.getElementById('end-stats').innerHTML = html;
+  document.getElementById('end-title').textContent = lastLevel ? 'The cat is safe!' : 'Level complete!';
+  // nota: los numeros suben hasta su valor
+  if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    Array.prototype.forEach.call(document.querySelectorAll('#end-stats [data-count]'), function (el) {
+      const to = Number(el.dataset.count), t0 = performance.now(), dur = 700;
+      (function step(now) { const k = Math.min(1, (now - t0) / dur), v = to * (1 - Math.pow(1 - k, 3)); el.textContent = el.dataset.kind === 'time' ? fmtTime(v) : String(Math.round(v)); if (k < 1) requestAnimationFrame(step); })(t0);
+    });
+  }
+}
+
 function showEnd(stats, again) {
   const end = document.getElementById('end');
-  document.getElementById('end-stats').textContent =
-    'Time: ' + stats.time + ' s · Failed attempts: ' + stats.deaths + ' · Gem: ' + (stats.gem ? 'yes' : 'no');
+  fillEndStats(stats);
   const rate = document.getElementById('rate-wrap');
   const thanks = document.getElementById('thanks');
   rate.style.display = 'block'; thanks.style.display = 'none';
@@ -1841,8 +1868,9 @@ class Level extends Phaser.Scene {
     this.done = true; this.finalMs = this.time.now - this.startTime;
     this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
     const stats = { time: Math.round((this.time.now - this.startTime) / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount };
+    const old = loadProgress()[CURRENT_LEVEL.id], prevBest = old && old.best !== undefined ? old.best : null;   // nota: el record anterior, antes de guardar
     SFX.win(); log('goal', stats); saveProgress(CURRENT_LEVEL.id, stats); document.body.classList.remove('lowhp');
-    showEnd(stats, function () { this.scene.restart(); }.bind(this));
+    showEnd(Object.assign({ ms: this.finalMs, prevBest: prevBest, coinTotal: LEVEL.coins.length }, stats), function () { this.scene.restart(); }.bind(this));
   }
 }
 

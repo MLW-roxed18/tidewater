@@ -80,3 +80,9 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - Tutorial: a "missing cat" poster on the wall near the start and wet paw prints in the last section. Level 2: paw prints in all three sections. Level 3: paw prints in the last section and the cat sitting next to the goal flag.
 - The paw prints only fall on solid floor, one every two columns. The cat watches the player, blinks, and meows when the player gets close and when the level ends. It stands and swishes its tail at the goal.
 - New event: `cat_seen` (the player got within about 4 tiles of the cat).
+
+## Changes for Activity 05, step 8 (v2)
+- The end screen now shows four cards: time (m:ss.d, with "First clear", "New best!" or the previous best), failed attempts ("Clean run" at 0), the gem of the level (with how many of the 3 gems were found in all levels) and coins (found/total). The numbers count up when the screen opens. With reduced motion on, there is no animation.
+- The best time used for the comparison is read before the new result is saved (`prevBest`).
+- On the last level the title is "The cat is safe!" and there is a line with the total of best times, failed attempts and gems of all levels, once all three levels are cleared.
+- The fairness rating (1 to 5) and the buttons did not change. The saved progress and the `goal` event did not change either.
