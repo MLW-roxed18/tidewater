@@ -36,6 +36,8 @@ const VARIANT = params.get('cues') === 'inconsistent' ? 'inconsistent' : 'consis
 // nota: hitboxes con la tecla h o con ?debug=hitboxes
 // nota: medidor de agua junto a cada tapon, con ?gauge=off se apaga para comparar antes y despues
 const GAUGE = params.get('gauge') !== 'off';
+// nota: pista del anillo, si el jugador pasa HINT_AFTER segundos cerca de un tapon sin jalarlo el anillo pulsa; con ?hint=off se apaga
+const HINT = params.get('hint') !== 'off', HINT_AFTER = 8, HINT_RANGE = 6 * T;
 let SHOW_HIT = params.get('debug') === 'hitboxes';
 try { if (localStorage.getItem('tw_hitboxes') === '1') SHOW_HIT = true; } catch (e) {}
 function setHit(v) {
@@ -765,6 +767,7 @@ class Level extends Phaser.Scene {
     }, this);
 
     this.gaugeG = this.add.graphics().setDepth(2.9);
+    this.stuckT = 0; this.hintPlug = null;
     this.pipeX = []; this.pipeL = [];
     for (let s = 0; s < PIPES.length; s++) {
       const x = colx(PIPES[s].s, PIPES[s].c), pg = this.add.graphics().setDepth(1);
@@ -1106,10 +1109,22 @@ class Level extends Phaser.Scene {
     }
     if (floating && this.buffer > 0) { this.bounce = 1; this.buffer = 0; this.burst(this.player.x, surf, 0xdff1ff, 5, 36, -20); }
 
+    // nota: cuenta cuanto tiempo lleva el jugador cerca de un tapon que nunca ha jalado
+    this.hintPlug = null;
+    if (HINT && !this.dead && !this.done) {
+      let best = HINT_RANGE;
+      this.plugObjs.forEach(function (p) { const dd = Math.abs(this.player.x - p.cx); if (!p.pulled && dd < best) { best = dd; this.hintPlug = p; } }, this);
+    }
+    if (this.hintPlug) { this.stuckT += dt; if (this.stuckT > HINT_AFTER && !this.hintLogged) { this.hintLogged = true; log('hint_shown', { section: this.hintPlug.s + 1 }); } }
+    else this.stuckT = 0;
+
     let near = null;
     for (let i = 0; i < this.plugObjs.length; i++) {
       const p = this.plugObjs[i], d = Math.abs(this.player.x - p.cx);
-      p.hint.setPosition(p.cx, p.by - 84); p.hint.setVisible(d < T * 1.1);
+      const hot = this.hintPlug === p && this.stuckT > HINT_AFTER;
+      p.hint.setPosition(p.cx, p.by - 84); p.hint.setVisible(d < T * 1.1 || hot);
+      if (hot) { const k = 0.5 + 0.5 * Math.sin(time / 170); p.hint.setScale(1.3 + 0.7 * k); if (!p.hint.hot) { p.hint.setStrokeStyle(3, 0xffd166); p.hint.hot = true; } }
+      else if (p.hint.hot) { p.hint.setScale(1); p.hint.setStrokeStyle(3, 0xbfe3ff); p.hint.hot = false; }
       const wetBlock = p.open && this.W.at(p.cx) - LOW_H > CLOSE_MAX_H;   // ojo: no se puede tapar mientras sale agua
       const locked = time < p.lock || wetBlock, col = locked ? 0x6b7280 : 0x2f80ed;
       if (p.hint.hcol !== col) { p.hint.setFillStyle(col, 0.35); p.hint.hcol = col; }
@@ -1120,6 +1135,7 @@ class Level extends Phaser.Scene {
     TOUCH.pull = false;
     if (pull && near && time - this.lastPull > 250) {
       this.lastPull = time;
+      near.pulled = true; this.stuckT = 0; this.hintLogged = false;
       const wasPlugged = !near.open, wetBlock = near.open && this.W.at(near.cx) - LOW_H > CLOSE_MAX_H;
       if (time < near.lock || wetBlock) {
         near.deny = 1; rumble(40, 0.2); SFX.blocked(); log('plug_blocked', { section: near.s + 1, wet: wetBlock });
