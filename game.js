@@ -524,7 +524,7 @@ function birdInit(e) {
   Object.assign(e, { fd: 1, fp: 0, flap: 0, fmode: 'flap', ft: 1.2, head: 0.3, pitch: 0, pst: 'fly', drops: [], rings: [], dropT: 0, flaps: 0 });
 }
 
-const BIRD_SIGHT = 380;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
+const BIRD_SIGHT = 220;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
 const BIRD_K = 1.3;   // nota: escala del pajaro, la caja de dano usa la misma
 function drawBird(G, ox, oy, d, st, time, b) {
   G.save(); G.translateCanvas(ox, oy); G.scaleCanvas(BIRD_K, BIRD_K); if (b && st !== 'dive' && st !== 'stay') G.rotateCanvas(-d * b.pitch); const x = 0, y = 0;
@@ -1755,6 +1755,12 @@ class Level extends Phaser.Scene {
     const patrolSoft = function (e) {   // nota: despues de perseguir regresa a su tramo sin teletransportarse
       if (e.x > e.x1 - 20 + 0.5 || e.x < e.x0 + 20 - 0.5) { e.dir = e.x > e.x1 - 20 ? -1 : 1; e.x += e.dir * e.v * 1.4 * dt; } else patrolR(e);
     };
+    const gates = this.wgates;
+    // nota: una compuerta entre el pelicano y el jugador le tapa la vista (la compuerta cuelga mas abajo que su vuelo)
+    const viewBlocked = function (e, tx) {
+      const lo = Math.min(e.x, tx), hi = Math.max(e.x, tx);
+      return gates.some(function (wg) { return wg.bottom > e.y - 6 && wg.x + T > lo && wg.x < hi; });
+    };
     const pxB = this.player.x, pzB = zoneOf(pxB), playerSwims = !this.dead && this.floatingNow;
     const S = this.shark, den = S.dx;
     if (SHARK_ON) {
@@ -1771,7 +1777,7 @@ class Level extends Phaser.Scene {
         const prevBX = e.x;
         if (e.st === 'warn') this.alertT = time + 400;
         if (e.st === 'fly') {
-          const sees = playerSwims && hi > 0.85 && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT;
+          const sees = playerSwims && hi > 0.85 && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT && !viewBlocked(e, pxB);
           if (sees) birdFollow(e, pxB, 1.9); else patrolSoft(e);
           e.y = yFly + Math.sin(time / 300 + e.x0) * 5;
           if (e.tm <= 0) {
@@ -1780,10 +1786,10 @@ class Level extends Phaser.Scene {
             else e.tm = sees ? 0.1 : 0.4 + Math.random() * 1.4;
           }
         }
-        else if (e.st === 'warn') { e.y = yFly + Math.sin(time / 60) * 3; if (playerSwims && hi > 0.85 && pzB === z && e.tm > 0.4) birdFollow(e, pxB, 1.5); if (e.tm <= 0) { e.st = 'dive'; e.tm = 0.3; } }
+        else if (e.st === 'warn') { e.y = yFly + Math.sin(time / 60) * 3; if (playerSwims && hi > 0.85 && pzB === z && e.tm > 0.4 && Math.abs(pxB - e.x) < BIRD_SIGHT * 1.3 && !viewBlocked(e, pxB)) birdFollow(e, pxB, 1.5); if (e.tm <= 0) { e.st = 'dive'; e.tm = 0.3; } }
         else if (e.st === 'dive') { const p = 1 - Math.max(0, e.tm) / 0.3; e.y = yFly + (yS - yFly) * p * p; if (e.tm <= 0) { e.st = 'stay'; e.tm = 0.35; SFX.splash(); this.burst(e.x, yS, 0x9ad0ff, 8, 60, -60); } }
         else if (e.st === 'stay') { e.y = yS; if (e.tm <= 0) { e.st = 'rise'; e.tm = 0.7; } }
-        else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
+        else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT && !viewBlocked(e, pxB)) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
         // nota: las compuertas de nivel de agua cuelgan del techo y llegan mas abajo que el vuelo del pelicano, asi que no las puede atravesar; se detiene en su borde y da la vuelta
         this.wgates.forEach(function (wg) {
           if (wg.bottom <= e.y - 6) return;
