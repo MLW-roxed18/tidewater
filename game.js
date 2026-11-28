@@ -18,9 +18,10 @@ const T = 40, W = 960, H = 540, GY = 440;
 let SC, NSEC, LW;
 const HIGH_H = 3 * T, LOW_H = 3;
 const WALL_H = HIGH_H + 36;
-const CLIMB_MAX = 58;
+const CLIMB_MAX = 50;
 const PW = 28, PH = 36;
 const SPIKE_H = 26;
+const MINE_R = 13, MINE_CHAIN = 16;
 const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
@@ -45,7 +46,7 @@ const params = new URLSearchParams(location.search);
 const VARIANT = params.get('cues') === 'inconsistent' ? 'inconsistent' : 'consistent';
 // nota: hitboxes con la tecla h o con ?debug=hitboxes
 // nota: medidor de agua junto a cada tapon, con ?gauge=off se apaga para comparar antes y despues
-const GAUGE = params.get('gauge') === 'on';   // nota: el medidor ahora esta apagado por defecto (mucha carga visual); ?gauge=on lo enciende
+const GAUGE = params.get('gauge') !== 'off';
 // nota: pista del anillo, si el jugador pasa HINT_AFTER segundos cerca de un tapon sin jalarlo el anillo pulsa; con ?hint=off se apaga
 const HINT = params.get('hint') !== 'off', HINT_AFTER = 8, HINT_RANGE = 6 * T;
 let SHOW_HIT = params.get('debug') === 'hitboxes';
@@ -380,7 +381,6 @@ function showLevelTitle(title, sub, delayMs) {
 }
 function updateKeysHint(padSeen) {
   const kh = document.getElementById('keys'); if (!kh) return;
-  kh.style.display = 'none'; kh.textContent = ''; return;   // nota: el nivel no lleva texto de jugabilidad (consigna de la actividad), los controles ya no se escriben en pantalla
   if ('ontouchstart' in window || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) { kh.style.display = 'none'; return; }
   let txt = 'Move: A/D or \u2190/\u2192 \u00B7 Jump: W/\u2191/Space \u00B7 Pull: E/S/\u2193' + (DASH_ON ? ' \u00B7 Dash: X/Shift' : '') + ' \u00B7 R restart \u00B7 M mute \u00B7 Esc settings';
   if (padSeen) txt += ' \u00B7 \uD83C\uDFAE Stick/D-pad move \u00B7 A jump \u00B7 X/B pull' + (DASH_ON ? ' \u00B7 RB/RT dash' : '') + ' \u00B7 Y restart';
@@ -524,7 +524,7 @@ function birdInit(e) {
   Object.assign(e, { fd: 1, fp: 0, flap: 0, fmode: 'flap', ft: 1.2, head: 0.3, pitch: 0, pst: 'fly', drops: [], rings: [], dropT: 0, flaps: 0 });
 }
 
-const BIRD_SIGHT = 220;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
+const BIRD_SIGHT = 380;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
 const BIRD_K = 1.3;   // nota: escala del pajaro, la caja de dano usa la misma
 function drawBird(G, ox, oy, d, st, time, b) {
   G.save(); G.translateCanvas(ox, oy); G.scaleCanvas(BIRD_K, BIRD_K); if (b && st !== 'dive' && st !== 'stay') G.rotateCanvas(-d * b.pitch); const x = 0, y = 0;
@@ -822,6 +822,8 @@ class Level extends Phaser.Scene {
     this.gates = GATES.map(function (g) {
       const gx = colx(g.s, g.c), sol = addSolid(this, gx, 0, T, GY, 0x3a4550, 2.4).setVisible(false);
       sol.body.enable = false;
+      // nota: mina encadenada al piso justo bajo la reja, hay que saltarla (cadena MINE_CHAIN, bola de radio MINE_R)
+      this.hazards.push({ r: new Phaser.Geom.Rectangle(gx + T / 2 - MINE_R + 3, GY - MINE_CHAIN - MINE_R * 2 + 3, MINE_R * 2 - 6, MINE_R * 2 - 6), kind: 'mine' });
       return { s: g.s, x: gx, px: colx(g.s, g.pc) + T / 2, st: 'up', t: 0, bottom: GATE_UP_Y, armed: true, sol: sol, hz: hazardStyle() };
     }, this);
     this.surges = SURGES.map(function (v) {
@@ -961,7 +963,6 @@ class Level extends Phaser.Scene {
     this.dashT = 0; this.dashCd = 0; this.dashSafe = 0; this.dashDir = 1; this.dashFlash = 0;
     { const tb = document.getElementById('t-dash'); if (tb) tb.style.display = DASH_ON ? '' : 'none'; }
     this.dashG = this.add.graphics().setScrollFactor(0).setDepth(10);
-    this.tideG = this.add.graphics().setScrollFactor(0).setDepth(10); this.tideA = 0; this.tideLv = 0; this.tideRate = 0;   // nota: medidor de agua fijo en pantalla, solo aparece cerca de un tapon
     this.dashTxt = this.add.text(48, 80, '', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '13px', color: '#cfe8ff' }).setScrollFactor(0).setDepth(10).setVisible(false);
     this.dashUsed = false; this.dashTeachAlpha = 0;
     this.jumpWas = false;
@@ -1015,31 +1016,6 @@ class Level extends Phaser.Scene {
         gg.fillStyle(0xdff1ff, 0.95); gg.fillTriangle(gx - 7, top, gx - 1, top - 4, gx - 1, top + 4);          // nota: marca de nivel alto
         gg.fillTriangle(gx - 7, GY - 4, gx - 1, GY - 8, gx - 1, GY);                                         // nota: marca de nivel bajo
       }, this);
-    }
-    // nota: medidor de agua fuera del mundo (esquina de la pantalla, sin texto). Aparece al acercarse a un tapon y muestra el nivel del agua en ese punto y si sube o baja, para ver cuanto tarda
-    if (this.tideG) {
-      const tg = this.tideG; tg.clear();
-      let np = null, nd = 5 * T;
-      if (!this.dead && !this.done) this.plugObjs.forEach(function (p) { const dd = Math.abs(this.player.x - p.cx); if (dd < nd) { nd = dd; np = p; } }, this);
-      this.tideA += ((np ? 1 : 0) - this.tideA) * Math.min(1, dt * 6);
-      if (np) {
-        const lv = Phaser.Math.Clamp(this.lvlAt(np.cx), 0, 1);
-        this.tideRate += (((lv - this.tideLv) / Math.max(dt, 0.001)) - this.tideRate) * Math.min(1, dt * 8);
-        this.tideLv = lv;
-      }
-      if (this.tideA > 0.02) {
-        const A = this.tideA, bx = this.cameras.main.width - 34, by = 64, bw = 16, bh = 120, fh = this.tideLv * bh, r = this.tideRate;
-        tg.fillStyle(0x06121a, 0.6 * A); tg.fillRoundedRect(bx - 10, by - 12, bw + 20, bh + 24, 8);
-        tg.fillStyle(0x16313f, 0.9 * A); tg.fillRect(bx, by, bw, bh);
-        tg.fillStyle(this.tideLv > 0.85 ? 0xffd166 : 0x58b4e8, 0.95 * A); tg.fillRect(bx + 1, by + bh - fh, bw - 2, fh);
-        tg.lineStyle(1.5, 0xdff1ff, 0.85 * A); tg.strokeRect(bx, by, bw, bh);
-        tg.fillStyle(0xdff1ff, 0.9 * A); tg.fillRect(bx - 5, by - 1, 5, 2); tg.fillRect(bx - 5, by + bh - 1, 5, 2);   // nota: marcas de nivel alto y bajo
-        if (Math.abs(r) > 0.03) {   // nota: flecha que pulsa mientras el agua sube (arriba) o baja (abajo)
-          const up = r > 0, pul = 0.6 + 0.4 * Math.sin(time / 160), ax = bx + bw / 2, ay = up ? by - 5 : by + bh + 5, dy = up ? -1 : 1;
-          tg.fillStyle(up ? 0x7dd3fc : 0xffb4a2, pul * A);
-          tg.fillTriangle(ax - 6, ay, ax + 6, ay, ax, ay + dy * 8);
-        }
-      }
     }
     const wg = this.waterG; wg.clear();
     this.waveG.clear(); this.foamG.clear();
@@ -1195,7 +1171,7 @@ class Level extends Phaser.Scene {
       }
     }
     this.dotG.clear(); this.dotG.lineStyle(2, 0x9ad0ff, 0.8);
-    if (GAUGE) PLUGS.forEach(function (p) {   // nota: la guia punteada del nivel alto va junto con el medidor (solo con ?gauge=on)
+    PLUGS.forEach(function (p) {
       if (this.lvlAt(colx(p.s, p.c) + T / 2) > 0.5) return;
       const x0 = colx(p.s, p.c) - T, y = GY - HIGH_H;
       for (let x = x0; x < x0 + 3 * T; x += 14) this.dotG.lineBetween(x, y, x + 7, y);
@@ -1252,8 +1228,7 @@ class Level extends Phaser.Scene {
       const self = this;
       WALLS.forEach(function (wl) {
         const wx = colx(wl.s, wl.c);
-        const cxp = (b.left + b.right) / 2;
-        if (cxp > wx + 4 && cxp < wx + T - 4 && b.bottom > wallTop + 16) {
+        if (b.right > wx + 2 && b.left < wx + T - 2 && b.bottom > wallTop + 8) {
           const fromLeft = (self.prevPX === undefined ? self.player.x : self.prevPX) < wx + T / 2;
           b.reset(fromLeft ? wx - PW / 2 - 1 : wx + T + PW / 2 + 1, self.player.y);
           self.dashT = 0;
@@ -1262,12 +1237,8 @@ class Level extends Phaser.Scene {
     }
     this.prevPX = this.player.x;
     if (this.climb) {
-      const c = this.climb, over = c.crate ? Math.abs(this.player.x - c.crate.rect.x) < 6 : Math.abs(this.player.x - (c.wx + T / 2)) < 12;
-      if (c.ladder) {   // nota: subida por el muro desde el piso para regresar a la zona anterior
-        dir = c.side; this.coyote = 0; this.buffer = 0; b.setVelocityY(-170);
-        if (b.bottom <= wallTop - 4) { c.ladder = false; c.t0 = time; b.setVelocityY(-150); }
-        else if (time > c.t0 + 3000) this.climb = null;
-      } else if ((b.blocked.down && time > c.t0 + 150) || time > c.t0 + 900) { if (b.blocked.down) { this.squash = 0.7; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6); } this.climb = null; }
+      const c = this.climb, over = Math.abs(this.player.x - (c.wx + T / 2)) < 12;
+      if ((b.blocked.down && time > c.t0 + 150) || time > c.t0 + 900) { if (b.blocked.down) { this.squash = 0.7; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6); } this.climb = null; }
       else if (!over) dir = c.side;
     }
     b.setVelocityX(time < this.knockUntil ? this.knockV : dir * SPEED);
@@ -1321,18 +1292,15 @@ class Level extends Phaser.Scene {
     }
 
     let wallNear = null;
-    // nota: parado sobre una caja pegada a una torre tambien trepa solo, sin saltar; el alcance se mide desde los pies (en el agua, desde la superficie)
-    const wallReach = onCrate ? b.bottom - wallTop : surf - wallTop;
-    if ((floating || onCrate) && dir && !this.climb) {
-      const slack = onCrate ? 26 : 16;
+    if (floating && dir && !this.climb) {
       WALLS.forEach(function (wl) {
         const wx = colx(wl.s, wl.c);
-        if (dir > 0 && b.right > wx - slack && b.right < wx + 6) wallNear = { wx: wx, side: 1 };
-        if (dir < 0 && b.left < wx + T + slack && b.left > wx + T - 6) wallNear = { wx: wx, side: -1 };
+        if (dir > 0 && Math.abs(b.right - wx) < 6) wallNear = { wx: wx, side: 1 };
+        if (dir < 0 && Math.abs(b.left - (wx + T)) < 6) wallNear = { wx: wx, side: -1 };
       });
     }
-    this.pushT = (wallNear && wallReach <= CLIMB_MAX) ? this.pushT + dt : 0;
-    if (wallNear && wallReach <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
+    this.pushT = (wallNear && surf - wallTop <= CLIMB_MAX) ? this.pushT + dt : 0;
+    if (wallNear && surf - wallTop <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
       const rise = (b.bottom - wallTop) + 10;
       this.climb = { wx: wallNear.wx, side: wallNear.side, t0: time };
       b.setAllowGravity(true);
@@ -1342,50 +1310,11 @@ class Level extends Phaser.Scene {
       SFX.climb(); log('climb', { section: sec + 1 });
     }
 
-    // nota: regresar a la zona anterior: pegado al muro por su lado de abajo, con agua alta del otro lado, el jugador trepa por el muro como escalera
-    this.ladderT = this.ladderT || 0;
-    let ladderWall = null;
-    if (!this.climb && !floating && dir < 0 && b.blocked.down && !this.dead && time >= this.knockUntil) {
-      WALLS.forEach(function (wl) {
-        const wx = colx(wl.s, wl.c);
-        if (b.left < wx + T + 10 && b.left > wx + T - 6) { const lvO = this.lvlAt(wx - 8); if (WALL_H - HIGH_H * lvO <= CLIMB_MAX) ladderWall = wx; }
-      }, this);
-    }
-    this.ladderT = ladderWall !== null ? this.ladderT + dt : 0;
-    if (ladderWall !== null && this.ladderT > 0.25) {
-      this.climb = { wx: ladderWall, side: -1, t0: time, ladder: true };
-      this.ladderT = 0; this.facing = -1; this.coyote = 0; this.buffer = 0;
-      this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 30, -6);
-      SFX.climb(); log('climb', { section: sec + 1, back: true });
-    }
-
     const jumpDown = k.up.isDown || k.w.isDown || k.space.isDown || TOUCH.jump || PAD.jump;
     if (jumpDown && !this.jumpWas) this.buffer = BUFFER_S; else this.buffer -= dt;
     this.jumpWas = jumpDown;
-    // nota: subirse a una caja desde el agua (va despues de leer el salto y antes del rebote de nado, que gasta la pulsacion): nadando junto a una caja que sobresale, al pulsar saltar el jugador trepa sobre ella (misma animacion que al trepar un muro); sin pulsar saltar la caja solo se empuja
-    let crateNear = null;
-    if (floating && !this.climb && !this.dead && time >= this.knockUntil && this.buffer > 0) {
-      this.crates.forEach(function (cr) {
-        const ctop = cr.rect.y - cr.h / 2, dxc = cr.rect.x - this.player.x;
-        const rise = b.bottom - ctop;   // nota: cuanto sube la caja por encima de los pies del jugador
-        const side = dxc > 0 ? 1 : -1, faces = dir ? dxc * dir > 0 : dxc * this.facing > 0;
-        // ojo: nadando el cuerpo es ancho y no esta centrado en el jugador, asi que la distancia se mide entre el borde del cuerpo y el borde de la caja
-        const gap = side > 0 ? (cr.rect.x - cr.w / 2) - b.right : b.left - (cr.rect.x + cr.w / 2);
-        if (faces && gap < 26 && gap > -30 && rise > -10 && rise < 80) crateNear = { cr: cr, ctop: ctop, side: side };
-      }, this);
-    }
-    if (crateNear) {
-      const rise = (b.bottom - crateNear.ctop) + 14;
-      this.climb = { wx: crateNear.cr.rect.x, side: crateNear.side, t0: time, crate: crateNear.cr };
-      b.setAllowGravity(true);
-      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 24)));
-      this.buffer = 0; this.floatingNow = false; this.coyote = 0; this.facing = crateNear.side;
-      this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
-      SFX.climb(); log('crate_climb', { section: sec + 1 });
-    }
-
     if (b.blocked.down || b.touching.down) this.coyote = COYOTE_S; else this.coyote -= dt;
-    if (this.buffer > 0 && this.coyote > 0 && !floating && !this.climb) {
+    if (this.buffer > 0 && this.coyote > 0 && !floating) {
       b.setVelocityY(JUMP_V); this.buffer = 0; this.coyote = 0;
       this.squash = -0.6; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 34, -6); SFX.jump();
     }
@@ -1555,7 +1484,7 @@ class Level extends Phaser.Scene {
       return 'pull' + (pu < 0.5 ? 0 : pu < 0.75 ? 1 : 2);
     }
     if (this.climb) {
-      const top = this.climb.crate ? this.climb.crate.rect.y - this.climb.crate.h / 2 : GY - WALL_H, bt = b.bottom;   // nota: en una caja la pose se mide contra su borde de arriba
+      const top = GY - WALL_H, bt = b.bottom;
       if (bt > top + 24) return b.velocity.y < -60 ? 'jump1' : 'jump2';
       if (bt > top - 4) return 'pull0';
       return 'jump3';
@@ -1755,12 +1684,6 @@ class Level extends Phaser.Scene {
     const patrolSoft = function (e) {   // nota: despues de perseguir regresa a su tramo sin teletransportarse
       if (e.x > e.x1 - 20 + 0.5 || e.x < e.x0 + 20 - 0.5) { e.dir = e.x > e.x1 - 20 ? -1 : 1; e.x += e.dir * e.v * 1.4 * dt; } else patrolR(e);
     };
-    const gates = this.wgates;
-    // nota: una compuerta entre el pelicano y el jugador le tapa la vista (la compuerta cuelga mas abajo que su vuelo)
-    const viewBlocked = function (e, tx) {
-      const lo = Math.min(e.x, tx), hi = Math.max(e.x, tx);
-      return gates.some(function (wg) { return wg.bottom > e.y - 6 && wg.x + T > lo && wg.x < hi; });
-    };
     const pxB = this.player.x, pzB = zoneOf(pxB), playerSwims = !this.dead && this.floatingNow;
     const S = this.shark, den = S.dx;
     if (SHARK_ON) {
@@ -1774,10 +1697,9 @@ class Level extends Phaser.Scene {
         if (hit(e.x, GY - 15 - e.lift, 64, 30) && this.hurt('crab', sec, time, e.x)) return true;
       } else {
         const yFly = GY - HIGH_H - 90, yS = this.surfAt(e.x) + 4; e.tm -= dt;
-        const prevBX = e.x;
         if (e.st === 'warn') this.alertT = time + 400;
         if (e.st === 'fly') {
-          const sees = playerSwims && hi > 0.85 && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT && !viewBlocked(e, pxB);
+          const sees = playerSwims && hi > 0.85 && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT;
           if (sees) birdFollow(e, pxB, 1.9); else patrolSoft(e);
           e.y = yFly + Math.sin(time / 300 + e.x0) * 5;
           if (e.tm <= 0) {
@@ -1786,18 +1708,10 @@ class Level extends Phaser.Scene {
             else e.tm = sees ? 0.1 : 0.4 + Math.random() * 1.4;
           }
         }
-        else if (e.st === 'warn') { e.y = yFly + Math.sin(time / 60) * 3; if (playerSwims && hi > 0.85 && pzB === z && e.tm > 0.4 && Math.abs(pxB - e.x) < BIRD_SIGHT * 1.3 && !viewBlocked(e, pxB)) birdFollow(e, pxB, 1.5); if (e.tm <= 0) { e.st = 'dive'; e.tm = 0.3; } }
+        else if (e.st === 'warn') { e.y = yFly + Math.sin(time / 60) * 3; if (playerSwims && hi > 0.85 && pzB === z && e.tm > 0.4) birdFollow(e, pxB, 1.5); if (e.tm <= 0) { e.st = 'dive'; e.tm = 0.3; } }
         else if (e.st === 'dive') { const p = 1 - Math.max(0, e.tm) / 0.3; e.y = yFly + (yS - yFly) * p * p; if (e.tm <= 0) { e.st = 'stay'; e.tm = 0.35; SFX.splash(); this.burst(e.x, yS, 0x9ad0ff, 8, 60, -60); } }
         else if (e.st === 'stay') { e.y = yS; if (e.tm <= 0) { e.st = 'rise'; e.tm = 0.7; } }
-        else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT && !viewBlocked(e, pxB)) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
-        // nota: las compuertas de nivel de agua cuelgan del techo y llegan mas abajo que el vuelo del pelicano, asi que no las puede atravesar; se detiene en su borde y da la vuelta
-        this.wgates.forEach(function (wg) {
-          if (wg.bottom <= e.y - 6) return;
-          const L = wg.x - 24, R = wg.x + T + 24;
-          if (e.x > L && e.x < R) {
-            if (prevBX <= L) { e.x = L; e.dir = -1; } else if (prevBX >= R) { e.x = R; e.dir = 1; } else if (e.x < wg.x + T / 2) { e.x = L; e.dir = -1; } else { e.x = R; e.dir = 1; }
-          }
-        }, this);
+        else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
         const x = e.x, y = e.y, d = e.dir, diving = e.st === 'dive' || e.st === 'stay';
         if (e.st === 'warn') { G.lineStyle(2, 0xcfe8ff, 0.5); G.strokeEllipse(x, yS, 44 + Math.sin(time / 90) * 8, 8); G.lineStyle(3, 0x070b10, 1); }
         const bv = this.birdVis(e, dt, time, yS, Math.max(0, 1 - Math.abs(this.player.x - e.x) / 700));
@@ -1897,7 +1811,7 @@ class Level extends Phaser.Scene {
     const teach = !this.dashUsed && !this.cutscene && !this.dead && !this.done;
     if (teach && wet) {
       const pulse = 0.5 + 0.5 * Math.sin(time / 140);
-      t.setVisible(false);   // nota: sin texto, solo el anillo y la flecha animada ensenan el dash
+      t.setText('Dash  ' + key + '  \u27A4').setVisible(true).setAlpha(0.75 + 0.25 * pulse);
       g.lineStyle(2.5, 0x7dd3fc, 0.4 + 0.5 * pulse); g.strokeCircle(cx, cy, r + 5 + pulse * 4);
       // nota: flecha animada junto al jugador bajo el agua hasta que haga su primer dash
       const sx = this.player.x - this.cameras.main.scrollX + this.facing * (34 + pulse * 14);
@@ -1981,7 +1895,7 @@ class Level extends Phaser.Scene {
       return false;
     };
     cr.moving = false;
-    if (dirIn && !this.dead && !this.cutscene && !this.done && !this.climb) {
+    if (dirIn && !this.dead && !this.cutscene && !this.done) {
       const dx = r.x - this.player.x, side = dx > 0 ? 1 : -1;
       const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // nota: si el jugador ya va por arriba de la caja (salto) no la empuja
       if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
@@ -2244,6 +2158,24 @@ class Level extends Phaser.Scene {
     return false;
   }
 
+  // nota: mina con pinchos colgada de una cadena anclada al piso, se mece un poco
+  drawMine(G, mx, time) {
+    const sway = Math.sin(time / 520) * 1.5, cx = mx + sway, cy = GY - MINE_CHAIN - MINE_R;
+    G.fillStyle(0x040b10, 1); G.fillRect(mx - 9, GY - 3, 18, 3);
+    G.fillStyle(0x56626e, 1); G.fillRect(mx - 6, GY - 6, 12, 3);
+    G.lineStyle(2, 0x7a8791, 1);
+    for (let i = 0; i < 3; i++) { const ly = GY - 8 - i * 4.5; G.strokeEllipse(mx + sway * (i / 3), ly, i % 2 ? 3 : 6, 5); }
+    G.fillStyle(0xe63946, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + Math.PI / 8, nx = Math.cos(a), ny = Math.sin(a), px = -ny, py = nx;
+      const bx = cx + nx * (MINE_R - 2), by = cy + ny * (MINE_R - 2), tx = cx + nx * (MINE_R + 9), ty = cy + ny * (MINE_R + 9);
+      G.fillTriangle(bx + px * 4, by + py * 4, bx - px * 4, by - py * 4, tx, ty);
+    }
+    G.fillStyle(0x2b3640, 1); G.fillCircle(cx, cy, MINE_R);
+    G.fillStyle(0x4a5a68, 0.9); G.fillCircle(cx - 4, cy - 4, 4);
+    G.lineStyle(2, 0x0b1218, 1); G.strokeCircle(cx, cy, MINE_R);
+  }
+
   // nota: dibuja las placas, la reja y la boca de la oleada, todo en rojo o azul como el resto de las pistas
   drawTraps(time) {
     const G = this.trapG; if (!G) return; G.clear();
@@ -2254,6 +2186,7 @@ class Level extends Phaser.Scene {
       G.fillStyle(0x040b10, 1); G.fillRect(g.px - 20, GY, 40, 4);
       G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - py, 36, py);
       G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - py, 8, Math.max(2, py - 2));   // nota: marca roja de peligro
+      this.drawMine(G, g.x + T / 2, time);
       const sh = g.st === 'rattle' ? Math.sin(time / 28) * 2 : 0, gx = g.x + sh, bt = g.bottom;
       if (g.st === 'rattle' || g.st === 'fall') {   // nota: zona roja en el piso, igual que el aviso de los picos
         const k = 0.5 + 0.5 * Math.sin(time / 60);
@@ -2265,7 +2198,6 @@ class Level extends Phaser.Scene {
       for (let bx = 5; bx < T; bx += 8) G.lineBetween(gx + bx, 0, gx + bx, bt);
       G.lineStyle(4, 0x3c4853, 1); G.lineBetween(gx, bt - 34, gx + T, bt - 34); G.lineBetween(gx, bt - 90, gx + T, bt - 90);
       G.lineStyle(2, 0x7a8791, 0.8); G.lineBetween(gx, bt - 36, gx + T, bt - 36);
-      drawSpikes(G, gx, bt - SPIKE_H, T, 1, g.hz);
     }, this);
     this.surges.forEach(function (v) {
       const pressed = v.st === 'charge' || v.st === 'erupt' || v.st === 'cool';
@@ -2365,7 +2297,7 @@ class Level extends Phaser.Scene {
       this.burst(this.player.x, this.player.y, 0xe63946, 14, 80, -25);
       const ring = this.add.circle(this.player.x, this.surfAt(this.player.x), 8, 0xe63946, 0).setStrokeStyle(3, 0xff5a5a).setDepth(7);
       this.tweens.add({ targets: ring, scale: 4.5, alpha: 0, duration: 480, onComplete: function () { ring.destroy(); } });
-    } else if (cause === 'surge_spikes' || cause === 'ceil_spikes' || cause === 'floor_spikes') {
+    } else if (cause === 'surge_spikes' || cause === 'ceil_spikes' || cause === 'floor_spikes' || cause === 'mine_spikes') {
       this.deathScaleX = 1.15; this.deathScaleY = 0.75; this.deathAngle = this.facing * 18;
       this.burst(this.player.x, this.player.y, 0xe63946, 16, 85, cause === 'floor_spikes' ? -45 : 35);
       this.burst(this.player.x, this.player.y, 0xffffff, 8, 55, -20);
