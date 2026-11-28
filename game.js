@@ -380,6 +380,7 @@ function showLevelTitle(title, sub, delayMs) {
 }
 function updateKeysHint(padSeen) {
   const kh = document.getElementById('keys'); if (!kh) return;
+  kh.style.display = 'none'; kh.textContent = ''; return;   // nota: el nivel no lleva texto de jugabilidad (consigna de la actividad), los controles ya no se escriben en pantalla
   if ('ontouchstart' in window || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) { kh.style.display = 'none'; return; }
   let txt = 'Move: A/D or \u2190/\u2192 \u00B7 Jump: W/\u2191/Space \u00B7 Pull: E/S/\u2193' + (DASH_ON ? ' \u00B7 Dash: X/Shift' : '') + ' \u00B7 R restart \u00B7 M mute \u00B7 Esc settings';
   if (padSeen) txt += ' \u00B7 \uD83C\uDFAE Stick/D-pad move \u00B7 A jump \u00B7 X/B pull' + (DASH_ON ? ' \u00B7 RB/RT dash' : '') + ' \u00B7 Y restart';
@@ -1855,7 +1856,7 @@ class Level extends Phaser.Scene {
     const teach = !this.dashUsed && !this.cutscene && !this.dead && !this.done;
     if (teach && wet) {
       const pulse = 0.5 + 0.5 * Math.sin(time / 140);
-      t.setText('Dash  ' + key + '  \u27A4').setVisible(true).setAlpha(0.75 + 0.25 * pulse);
+      t.setVisible(false);   // nota: sin texto, solo el anillo y la flecha animada ensenan el dash
       g.lineStyle(2.5, 0x7dd3fc, 0.4 + 0.5 * pulse); g.strokeCircle(cx, cy, r + 5 + pulse * 4);
       // nota: flecha animada junto al jugador bajo el agua hasta que haga su primer dash
       const sx = this.player.x - this.cameras.main.scrollX + this.facing * (34 + pulse * 14);
