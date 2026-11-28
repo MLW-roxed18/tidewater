@@ -1235,7 +1235,7 @@ class Level extends Phaser.Scene {
     }
     this.prevPX = this.player.x;
     if (this.climb) {
-      const c = this.climb, over = Math.abs(this.player.x - (c.wx + T / 2)) < 12;
+      const c = this.climb, over = c.crate ? Math.abs(this.player.x - c.crate.rect.x) < 6 : Math.abs(this.player.x - (c.wx + T / 2)) < 12;
       if (c.ladder) {   // nota: subida por el muro desde el piso para regresar a la zona anterior
         dir = c.side; this.coyote = 0; this.buffer = 0; b.setVelocityY(-170);
         if (b.bottom <= wallTop - 4) { c.ladder = false; c.t0 = time; b.setVelocityY(-150); }
@@ -1310,6 +1310,27 @@ class Level extends Phaser.Scene {
       this.buffer = 0; this.pushT = 0; this.floatingNow = false; this.coyote = 0; this.facing = wallNear.side;
       this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
       SFX.climb(); log('climb', { section: sec + 1 });
+    }
+
+    // nota: subirse a una caja desde el agua: nadando contra el costado de una caja que sobresale, el jugador salta sobre ella (como al trepar un muro)
+    this.crateT = this.crateT || 0;
+    let crateNear = null;
+    if (floating && dir && !this.climb && !this.dead && time >= this.knockUntil) {
+      this.crates.forEach(function (cr) {
+        const ctop = cr.rect.y - cr.h / 2, dxc = cr.rect.x - this.player.x;
+        const rise = b.bottom - ctop;   // nota: cuanto sube la caja por encima de los pies del jugador
+        if (dxc * dir > 0 && Math.abs(dxc) < cr.w / 2 + b.width / 2 + 10 && rise > -6 && rise < 56) crateNear = { cr: cr, ctop: ctop };
+      }, this);
+    }
+    this.crateT = crateNear ? this.crateT + dt : 0;
+    if (crateNear && (this.crateT > 0.1 || this.buffer > 0)) {
+      const rise = (b.bottom - crateNear.ctop) + 12;
+      this.climb = { wx: crateNear.cr.rect.x, side: dir, t0: time, crate: crateNear.cr };
+      b.setAllowGravity(true);
+      b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * Math.max(rise, 20)));
+      this.buffer = 0; this.crateT = 0; this.floatingNow = false; this.coyote = 0; this.facing = dir;
+      this.burst(this.player.x, surf, 0xdff1ff, 8, 50, -26);
+      SFX.climb(); log('crate_climb', { section: sec + 1 });
     }
 
     // nota: regresar a la zona anterior: pegado al muro por su lado de abajo, con agua alta del otro lado, el jugador trepa por el muro como escalera
@@ -1914,7 +1935,7 @@ class Level extends Phaser.Scene {
       return false;
     };
     cr.moving = false;
-    if (dirIn && !this.dead && !this.cutscene && !this.done) {
+    if (dirIn && !this.dead && !this.cutscene && !this.done && !this.climb) {
       const dx = r.x - this.player.x, side = dx > 0 ? 1 : -1;
       const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // nota: si el jugador ya va por arriba de la caja (salto) no la empuja
       if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
