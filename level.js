@@ -1,29 +1,58 @@
 'use strict';
-// nota: mapa del nivel, editas las filas, guardas y recargas la pagina sin tocar game.js
+// nota: mapas de los niveles, editas las filas, guardas y recargas la pagina sin tocar game.js
 // son 3 secciones de 18 columnas y la barra | solo separa secciones
+// cada nivel necesita exactamente 2 paredes (W), 3 tubos (T, uno por zona), 1 gema (G) y 1 meta (X)
 // techo: v = picos del techo, T = tubo
 // aire: o = moneda arriba con agua alta, c = moneda en el piso
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
 // P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
 
-const LEVEL_MAP = {
-  // seccion 1          seccion 2          seccion 3
-  //        123456789012345678 123456789012345678 123456789012345678
-  ceil:   '.T..........T.....|..................|...vvv...T....vvv.',
-  air:    '...oooo...........|...ooooo..........|...ccc..oooo......',
-  enemy:  '.........CCCCC....|.............BBBB.|..................',
-  ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
-};
-
-// nota: zonas de agua separadas por las paredes, true empieza con agua alta
-const START_HIGH = [false, false, true];
-
 // nota: velocidad de los enemigos en px por segundo
 const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
-// nota: lee el mapa y arma las listas que usa game.js
-const LEVEL = (function () {
+const LEVEL_DEFS = {
+  tutorial: {
+    startHigh: [false, false, true],   // nota: zonas separadas por las paredes, true empieza con agua alta
+    shark: false,
+    map: {
+      // seccion 1          seccion 2          seccion 3
+      //        123456789012345678 123456789012345678 123456789012345678
+      ceil:   '.T..........T.....|..................|...vvv...T....vvv.',
+      air:    '...oooo...........|...ooooo..........|...ccc..oooo......',
+      enemy:  '.........CCCCC....|.............BBBB.|..................',
+      ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
+    }
+  },
+  // nota: borrador del nivel 2, usa piezas que ya funcionan en el tutorial y agrega una fosa antes de la primera pared
+  level2: {
+    startHigh: [false, false, true],
+    shark: false,
+    map: {
+      //        123456789012345678 123456789012345678 123456789012345678
+      ceil:   '.T............T...|..................|...vvv...T....vvv.',
+      air:    '....oooo..........|...ooooo..........|...ccc..oooo......',
+      enemy:  '............CCCCC.|.............BBBB.|..................',
+      ground: 'F#P#^^^#W#########|FP#^^G^^#p#W######|FP#####P^^^^P####X'
+    }
+  },
+  // nota: borrador del nivel 3, la zona final empieza con agua alta y el tiburon esta encendido
+  level3: {
+    startHigh: [false, false, true],
+    shark: true,
+    map: {
+      //        123456789012345678 123456789012345678 123456789012345678
+      ceil:   'T.......T.........|..................|........T.....vvv.',
+      air:    '...........oooo...|..................|..............ccc.',
+      enemy:  '........CCC.......|.......BBBBB......|..................',
+      ground: 'F#P#W##P###^^G^###|F###W#############|F###^^^^####P####X'
+    }
+  }
+};
+
+// nota: lee un mapa y arma las listas que usa game.js
+function buildLevel(def) {
+  const LEVEL_MAP = def.map;
   const rows = {};
   Object.keys(LEVEL_MAP).forEach(function (k) { rows[k] = LEVEL_MAP[k].replace(/[|\s]/g, ''); });
   const SECTIONS = LEVEL_MAP.ground.split('|').length;
@@ -65,5 +94,17 @@ const LEVEL = (function () {
   }
   if (!L.goal) throw new Error('level.js: falta la meta (X) en la fila ground');
   if (!L.gem) throw new Error('level.js: falta la gema (G) en la fila ground');
+  if (L.walls.length !== 2) throw new Error('level.js: cada nivel necesita exactamente 2 paredes (W) y tiene ' + L.walls.length);
+  if (L.pipes.length !== 3) throw new Error('level.js: cada nivel necesita exactamente 3 tubos (T) y tiene ' + L.pipes.length);
+  L.startHigh = def.startHigh; L.shark = !!def.shark;
   return L;
-})();
+}
+
+// nota: nivel activo, game.js lo cambia con applyLevel()
+let LEVEL = buildLevel(LEVEL_DEFS.tutorial);
+let START_HIGH = LEVEL.startHigh;
+function selectLevel(id) {
+  if (!LEVEL_DEFS[id]) throw new Error('level.js: no existe el nivel ' + id);
+  LEVEL = buildLevel(LEVEL_DEFS[id]); START_HIGH = LEVEL.startHigh;
+  return LEVEL;
+}

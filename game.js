@@ -5,6 +5,7 @@
 const SUPABASE_URL = 'https://ypiwvlgwhfuiclkgrazm.supabase.co';       
 const SUPABASE_ANON_KEY = 'sb_publishable_K2bL9fvwQbz4zDlhRSPBpA_d65ANGnt';  
 
+const GAME_VERSION = 'v2.0-dev';   // nota: se guarda en cada evento para comparar antes y despues
 const GRAVITY = 1200;
 const SPEED = 180;
 const JUMP_V = -385;
@@ -14,7 +15,7 @@ const PLUG_LOCK = 900;
 const HP_MAX = 2, HURT_MS = 1500;
 
 const T = 40, W = 960, H = 540, GY = 440;
-const SC = LEVEL.secCols, NSEC = LEVEL.sections, LW = SC * NSEC * T;
+let SC, NSEC, LW;
 const HIGH_H = 3 * T, LOW_H = 3;
 const WALL_H = HIGH_H + 36;
 const CLIMB_MAX = 50;
@@ -23,23 +24,18 @@ const SPIKE_H = 26;
 const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
-const SHARK_ON = false;   // nota: el tiburon esta apagado
+let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level.js
 const SHARK_DEN = { s: 2, c: 7 };
 
-const PITS = LEVEL.pits;
-const CEIL_SPIKES = LEVEL.ceil;
-const CEIL_SOLIDS = LEVEL.ceil;
-const ENEMIES = LEVEL.enemies;
-const WALLS = LEVEL.walls;
-const PLUG_START_CLOSED = LEVEL.plugsClosed;
-const PLUGS = LEVEL.plugs;
-const PIPES = LEVEL.pipes;
+let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES;
 function plugStartsOpen(p) { return !START_HIGH[p.z] && !PLUG_START_CLOSED.some(function (q) { return q.s === p.s && q.c === p.c; }); }
 
 // nota: variante del experimento con ?cues=inconsistent
 const params = new URLSearchParams(location.search);
 const VARIANT = params.get('cues') === 'inconsistent' ? 'inconsistent' : 'consistent';
 // nota: hitboxes con la tecla h o con ?debug=hitboxes
+// nota: medidor de agua junto a cada tapon, con ?gauge=off se apaga para comparar antes y despues
+const GAUGE = params.get('gauge') !== 'off';
 let SHOW_HIT = params.get('debug') === 'hitboxes';
 try { if (localStorage.getItem('tw_hitboxes') === '1') SHOW_HIT = true; } catch (e) {}
 function setHit(v) {
@@ -202,13 +198,24 @@ const SFX = (function () {
 const colx = (s, c) => (s * SC + c - 1) * T;
 
 const NZ = 3;
-const ZB = [0, colx(WALLS[0].s, WALLS[0].c) + T / 2, colx(WALLS[1].s, WALLS[1].c) + T / 2, LW];
+let ZB;
 const zoneOf = function (x) { return x < ZB[1] ? 0 : (x < ZB[2] ? 1 : 2); };
-PLUGS.forEach(function (p) { p.z = zoneOf(colx(p.s, p.c) + T / 2); });
+
+// nota: carga el nivel elegido, recalcula todo lo que depende del mapa antes de crear la escena
+function applyLevel(id) {
+  selectLevel(id);
+  SC = LEVEL.secCols; NSEC = LEVEL.sections; LW = SC * NSEC * T;
+  PITS = LEVEL.pits; CEIL_SPIKES = LEVEL.ceil; CEIL_SOLIDS = LEVEL.ceil; ENEMIES = LEVEL.enemies;
+  WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes;
+  SHARK_ON = LEVEL.shark;
+  ZB = [0, colx(WALLS[0].s, WALLS[0].c) + T / 2, colx(WALLS[1].s, WALLS[1].c) + T / 2, LW];
+  PLUGS.forEach(function (p) { p.z = zoneOf(colx(p.s, p.c) + T / 2); });
+}
+applyLevel('tutorial');
 
 // nota: cada evento se guarda local y se manda a supabase
 function log(type, data) {
-  const row = { session_id: SID, variant: VARIANT, type: type, data: data || {}, t: Math.round(performance.now()) };
+  const row = { session_id: SID, variant: VARIANT, type: type, data: Object.assign({ level: CURRENT_LEVEL.id, ver: GAME_VERSION }, data || {}), t: Math.round(performance.now()) };
   try {
     const a = JSON.parse(localStorage.getItem('tidewater_events') || '[]');
     a.push(row);
@@ -318,8 +325,8 @@ const PADUI = {
 
 const LEVELS = [
   { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and get past the crab.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'New tunnels and new puzzles.', ready: false },
-  { id: 'level3', name: 'Level 3', desc: 'The flooded depths.', ready: false }
+  { id: 'level2', name: 'Level 2', desc: 'Deeper tunnels, a wider pit and a crab waiting past the wall.', ready: true },
+  { id: 'level3', name: 'Level 3', desc: 'The flooded depths. Something is hunting in the water.', ready: true }
 ];
 let CURRENT_LEVEL = LEVELS[0];
 function loadProgress() { try { return JSON.parse(localStorage.getItem('tidewater_progress') || '{}'); } catch (e) { return {}; } }
@@ -371,6 +378,11 @@ function showEnd(stats, again) {
     };
   });
   document.getElementById('again').onclick = function () { ENDUI.open = false; end.style.display = 'none'; again(); };
+  // nota: boton para pasar al siguiente nivel si existe y esta listo
+  const nextBtn = document.getElementById('end-next');
+  const idx = LEVELS.indexOf(CURRENT_LEVEL), nxt = LEVELS[idx + 1];
+  nextBtn.style.display = nxt && nxt.ready ? '' : 'none';
+  nextBtn.onclick = function () { if (window.__playLevel) window.__playLevel(nxt.id); };
 }
 
 function drawSpikes(g, x, y, w, dir, st, alpha) {
@@ -752,6 +764,7 @@ class Level extends Phaser.Scene {
       this.plugObjs.push({ s: p.s, z: p.z, cx: cx, c: p.c, hint: hint, by: GY - 15, open: plugStartsOpen(p), lock: 0, lockDur: 1 });
     }, this);
 
+    this.gaugeG = this.add.graphics().setDepth(2.9);
     this.pipeX = []; this.pipeL = [];
     for (let s = 0; s < PIPES.length; s++) {
       const x = colx(PIPES[s].s, PIPES[s].c), pg = this.add.graphics().setDepth(1);
@@ -850,6 +863,17 @@ class Level extends Phaser.Scene {
     for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN });
     this.zOpen = zOpen;
     W.step(dt, srcs, sinks);
+    if (this.gaugeG) {
+      const gg = this.gaugeG; gg.clear();
+      if (GAUGE) this.plugObjs.forEach(function (p) {
+        const gx = p.cx - 34, top = GY - HIGH_H, lv = Phaser.Math.Clamp(this.lvlAt(p.cx), 0, 1), fh = lv * HIGH_H;
+        gg.fillStyle(0x06121a, 0.55); gg.fillRect(gx, top, 8, HIGH_H);
+        gg.fillStyle(lv > 0.85 ? 0xffd166 : 0x58b4e8, 0.9); gg.fillRect(gx + 1, GY - fh, 6, fh);
+        gg.lineStyle(1.5, 0xdff1ff, 0.85); gg.strokeRect(gx, top, 8, HIGH_H);
+        gg.fillStyle(0xdff1ff, 0.95); gg.fillTriangle(gx - 7, top, gx - 1, top - 4, gx - 1, top + 4);          // nota: marca de nivel alto
+        gg.fillTriangle(gx - 7, GY - 4, gx - 1, GY - 8, gx - 1, GY);                                         // nota: marca de nivel bajo
+      }, this);
+    }
     const wg = this.waterG; wg.clear();
     this.waveG.clear(); this.foamG.clear();
     for (let i = 0; i < W.N;) {
@@ -1639,9 +1663,10 @@ function bindMenu() {
       if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); }
       return;
     }
-    CURRENT_LEVEL = lv; setScreen('game'); SFX.unlock(); SFX.ui(); startGame();
+    CURRENT_LEVEL = lv; applyLevel(lv.id); setScreen('game'); SFX.unlock(); SFX.ui(); startGame();
   }
 
+  window.__playLevel = function (id) { exitToMenu(); startLevel(id); };
   $('cfg').addEventListener('click', function (e) { openPanel(!panelOpen); e.currentTarget.blur(); });
   $('panel-close').addEventListener('click', function () { openPanel(false); });
   $('panel-menu').addEventListener('click', exitToMenu);
