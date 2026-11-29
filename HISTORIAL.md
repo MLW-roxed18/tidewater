@@ -198,3 +198,6 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 
 ## Cangrejo lejos de la bandera (v3.0g)
 - Nivel 2, seccion 4: al reaparecer en la bandera el cangrejo quedaba casi encima y podia matar al jugador. La bandera no se puede mover mas atras (siempre es la columna 1 de su seccion), asi que se corrio todo lo demas una casilla a la derecha: cangrejo en las columnas 4 a 5, caja en la 6, pilares 2-3-4 en las columnas 7 a 9, fosa en las 10 y 11. La isla final queda de 3 casillas (mina en la 13, monedas en la 12 y la 14).
+
+## Coins easier to grab (v3.0h)
+- **Coin in Level 3 was hard to reach:** the high coins sit 140 px above the floor and the pickup only checked the distance from the player's center (24 px), so the head had to almost touch the coin. Now the pickup uses the player's body enlarged by 6 px on the sides, 14 px above the head and 6 px below the feet, and the coin counts as taken when it is within 12 px of that box. In practice a coin is collected when the head passes about 20 px below it. It applies to all coins in all levels. The coin position did not change.

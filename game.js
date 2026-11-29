@@ -1525,7 +1525,9 @@ class Level extends Phaser.Scene {
 
     for (let i = this.coinObjs.length - 1; i >= 0; i--) {
       const c = this.coinObjs[i];
-      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, c.x, c.y) < 24) {
+      // nota: la moneda se recoge al tocar el cuerpo del jugador ampliado (mas margen arriba, para alcanzarla con la cabeza al saltar), no solo el centro
+      const pbd = this.player.body, cpx = Phaser.Math.Clamp(c.x, pbd.left - 6, pbd.right + 6), cpy = Phaser.Math.Clamp(c.y, pbd.top - 14, pbd.bottom + 6);
+      if (Phaser.Math.Distance.Between(cpx, cpy, c.x, c.y) < 12) {
         this.coinObjs.splice(i, 1); this.coinCount++; this.coinText.setText(String(this.coinCount)); SFX.coin();
         this.burst(c.x, c.y, 0xffd166, 7, 46, -24);
         this.tweens.add({ targets: c, y: c.y - 26, scale: 1.6, alpha: 0, duration: 280, ease: 'Back.out', onComplete: function () { c.destroy(); } });
