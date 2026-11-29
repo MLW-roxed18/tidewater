@@ -133,3 +133,6 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Salto desde el agua hacia la caja (v2.4b):** nadando junto a una caja flotante, saltar te sube encima de ella (`crateHopUntil`, evento `crate_hop`). Antes en el agua el salto estaba bloqueado y la caja solo se empujaba.
 - **Barra del agua unica (v2.4c):** se quitaron las barras que tenia cada tapon en el escenario. Ahora hay una sola barra fija en pantalla (borde derecho) con el nivel del agua del tapon mas cercano. Aparece al acercarte (menos de 4 casillas) y se desvanece al alejarte. Sin texto.
 - **Controles ocultos (v2.4d):** se quito la linea de controles de abajo (`SHOW_KEYS_HINT = false` en `game.js`, ponlo en true para recuperarla).
+
+## Pelicano y compuerta de agua (v2.4e)
+- **Pelicano cruzaba la compuerta del nivel 2 y seguia viendo al jugador:** la compuerta de agua (`D`) esta dentro del tramo de patrulla del pelicano (zona 2) y solo las paredes (`W`) lo limitaban. Ahora cada compuerta de agua corta la zona en segmentos (`BIRD_CUTS`, `birdSegIdx`, `BIRD_GATE_GAP`): el pelicano no cruza la compuerta, y si el jugador esta al otro lado (otro segmento) lo pierde de vista y vuelve a sus picadas al azar. Si el tramo queda muy corto, la patrulla se alarga hacia el lado libre.
