@@ -124,3 +124,12 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Decoration removed:** the fish-bone pile, the shells and the nets on the floor were removed, and so were the black ellipses drawn on the floor for the shark dens (they looked like strange holes). The shark still comes from the same places, now rising from the bottom of the water.
 - **Shark hides instead of vanishing:** it now rises from the bottom when it appears and, when it loses the player (the player leaves the water or its zone for 1.2 s, or the water drops), it dives to the bottom with a small splash and then hides. It cannot hurt while it is deep (`dep >= 0.3`).
 - **Crates can be jumped:** standing on a crate no longer counts as swimming (before, a floating crate kept the player in swim mode and the jump was disabled), and the crate no longer pushes when the player is above its top edge, so the player can hop onto it or over it.
+
+
+## Reja lisa y mina guardada (v2.4)
+- La reja que cae ya no lleva pinchos rojos, queda con barrotes lisos (sigue aplastando igual).
+- Los picos del techo de la seccion 3 del nivel 2 se movieron una columna a la izquierda, ahora quedan sobre la placa y la boca de la oleada.
+- Se diseno una mina con pinchos encadenada al piso (`drawMine`, `MINE_R`, `MINE_CHAIN`). Esta apagada (`MINE_UNDER_GATE = false`) y guardada para usarla en otro lugar.
+- **Salto desde el agua hacia la caja (v2.4b):** nadando junto a una caja flotante, saltar te sube encima de ella (`crateHopUntil`, evento `crate_hop`). Antes en el agua el salto estaba bloqueado y la caja solo se empujaba.
+- **Barra del agua unica (v2.4c):** se quitaron las barras que tenia cada tapon en el escenario. Ahora hay una sola barra fija en pantalla (borde derecho) con el nivel del agua del tapon mas cercano. Aparece al acercarte (menos de 4 casillas) y se desvanece al alejarte. Sin texto.
+- **Controles ocultos (v2.4d):** se quito la linea de controles de abajo (`SHOW_KEYS_HINT = false` en `game.js`, ponlo en true para recuperarla).

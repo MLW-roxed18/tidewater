@@ -380,8 +380,10 @@ function showLevelTitle(title, sub, delayMs) {
     titleTimer = setTimeout(function () { el.classList.remove('show'); }, 2500);
   }, delayMs || 150);
 }
+const SHOW_KEYS_HINT = false;
 function updateKeysHint(padSeen) {
   const kh = document.getElementById('keys'); if (!kh) return;
+  if (!SHOW_KEYS_HINT) { kh.style.display = 'none'; kh.textContent = ''; return; }   // nota: la entrega no explica controles, ponlo en true para volver a verlos
   if ('ontouchstart' in window || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) { kh.style.display = 'none'; return; }
   let txt = 'Move: A/D or \u2190/\u2192 \u00B7 Jump: W/\u2191/Space \u00B7 Pull: E/S/\u2193' + (DASH_ON ? ' \u00B7 Dash: X/Shift' : '') + ' \u00B7 R restart \u00B7 M mute \u00B7 Esc settings';
   if (padSeen) txt += ' \u00B7 \uD83C\uDFAE Stick/D-pad move \u00B7 A jump \u00B7 X/B pull' + (DASH_ON ? ' \u00B7 RB/RT dash' : '') + ' \u00B7 Y restart';
