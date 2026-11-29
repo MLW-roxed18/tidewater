@@ -1263,7 +1263,8 @@ class Level extends Phaser.Scene {
     // nota: parado sobre una caja no cuenta como nadando, asi se puede saltar desde ella aunque flote
     const onCrate = this.crates.some(function (cr) { const top = cr.rect.y - cr.h / 2; return b.bottom >= top - 6 && b.bottom <= top + 6 && b.right > cr.rect.x - cr.w / 2 && b.left < cr.rect.x + cr.w / 2 && b.velocity.y > -60; });
     if (onCrate) this.swimSticky = false;
-    const floating = !this.climb && !onCrate && ((pLvl >= SWIM_ENTER && b.bottom >= surf - 6) || (pLvl >= SWIM_EXIT && !!this.swimSticky));
+    const hopping = time < (this.crateHopUntil || 0);   // nota: salto desde el agua hacia una caja, durante el impulso no se vuelve a flotar
+    const floating = !this.climb && !onCrate && !hopping && ((pLvl >= SWIM_ENTER && b.bottom >= surf - 6) || (pLvl >= SWIM_EXIT && !!this.swimSticky));
     if (floating) this.swimSticky = true;
     if (floating && !this.wasFloat) { SFX.splash(); this.burst(this.player.x, surf, 0xdff1ff, 10, 70, -34); this.burst(this.player.x, surf, 0x9ad0ff, 4, 40, -18); }
     this.wasFloat = floating;
@@ -1336,6 +1337,18 @@ class Level extends Phaser.Scene {
     if (jumpDown && !this.jumpWas) this.buffer = BUFFER_S; else this.buffer -= dt;
     this.jumpWas = jumpDown;
     if (b.blocked.down || b.touching.down) this.coyote = COYOTE_S; else this.coyote -= dt;
+    // nota: nadando junto a una caja flotante, saltar te sube encima de ella
+    if (this.buffer > 0 && floating && !this.climb && time >= this.knockUntil) {
+      const cr = this.crates.filter(function (c) {
+        const top = c.rect.y - c.h / 2, dx = Math.abs(c.rect.x - this.player.x);
+        return dx < c.w / 2 + b.width / 2 + 16 && b.bottom - top > -6 && b.bottom - top < 70;
+      }, this)[0];
+      if (cr) {
+        this.crateHopUntil = time + 450; this.swimSticky = false; this.wasFloat = false;
+        b.setAllowGravity(true); b.setVelocityY(JUMP_V); this.buffer = 0; this.coyote = 0;
+        this.squash = -0.6; this.burst(this.player.x, surf, 0xdff1ff, 8, 60, -30); SFX.jump(); log('crate_hop', { section: sec + 1 });
+      }
+    }
     if (this.buffer > 0 && this.coyote > 0 && !floating && !this.climb) {
       b.setVelocityY(JUMP_V); this.buffer = 0; this.coyote = 0;
       this.squash = -0.6; this.burst(this.player.x, this.player.y + PH / 2, 0xcdd9e3, 4, 34, -6); SFX.jump();
