@@ -201,3 +201,8 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 
 ## Coins easier to grab (v3.0h)
 - **Coin in Level 3 was hard to reach:** the high coins sit 140 px above the floor and the pickup only checked the distance from the player's center (24 px), so the head had to almost touch the coin. Now the pickup uses the player's body enlarged by 6 px on the sides, 14 px above the head and 6 px below the feet, and the coin counts as taken when it is within 12 px of that box. In practice a coin is collected when the head passes about 20 px below it. It applies to all coins in all levels. The coin position did not change.
+
+## Slower shark, charge circle and hole (v3.0i)
+- **Slower and later:** `CHASE_V` 148 -> 100, `CHASE_FAST` 205 -> 135, lunge speed 530 -> 480, warning `TELE_T` 0.55 -> 0.8 s, `TELE_RANGE` 195 -> 170, rest between bites `CHASE_REST` 1.15 -> 2.2 s. It also takes longer to come out: 3.5 s of the player swimming in its zone (`SHARK_FIRST_CD`), and 4 s to come back after hiding (`SHARK_RETURN_CD`).
+- **Charge circle:** while the shark recharges (before it can attack) a small circle above it fills up (white, then orange, then red). When it is full and red it pulses, and the shark starts its warning as soon as the player is in range.
+- **Hole in the floor:** the two dens are drawn again, now as a real hole with a rim. The shark comes out of the hole, and when it loses the player or the water drops it swims to the nearest hole of its zone and dives into it with a splash, instead of sinking where it is.
