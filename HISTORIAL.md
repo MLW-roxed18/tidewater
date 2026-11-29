@@ -175,5 +175,5 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - `drawCatAt` has an optional body color so the cinematic cat can have a rim.
 - The shark was not changed. It still needs a description of what fails.
 
-## Fix: the water carried the player over the pillars (v3.0c)
-- With high water the player floated up to the surface and swam over the stone pillars (the 3-tile pillar is as tall as the highest water), skipping the crate parkour in levels 2 and 3. Now, when the player is floating next to a pillar and below its top, the water cannot lift him above it (`swimTo` in `update`). He stays beside the pillar. To get on top he needs the crate, as designed. Standing on top of a pillar is not changed.
+## Fix: pillars could not be skipped by swimming (v3.0c)
+- With water in the zone, a player who walked toward a pillar started to float up beside it, and with high water he swam over it, skipping the crate parkour in levels 2 and 3. Now, next to a pillar the water no longer lifts the player, and a pillar stops anyone who floats less than 48 px above its top (also against the dash). To pass he has to use the crate, as designed. If the water is higher than that (for example a 1-tile pillar under high water) he can still swim over it. The code is the `swimTo` and `pillarBlock` part of `update`.

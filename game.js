@@ -1322,11 +1322,16 @@ class Level extends Phaser.Scene {
     this.wasFloat = floating;
     b.setAllowGravity(!floating); this.floatingNow = floating; this.floatSec = zn;
     if (floating) {
-      // nota: el agua no sube al jugador por encima de un pilar que tiene al lado: si no, con agua alta nadaba por encima y se saltaba el parkour
+      // nota: los pilares no se pasan nadando: junto a un pilar el agua ya no sube al jugador, y un pilar tapa el paso a quien flota a menos de 48 px por encima de su cima (hay que usar la caja)
       let swimTo = surf - 3 + 10 * (1 - pLvl);
+      this.pillarBlock = 0;
       for (let i = 0; i < this.platRects.length; i++) {
         const pl = this.platRects[i];
-        if (Math.abs(this.player.x - (pl.x + pl.w / 2)) < pl.w / 2 + PW / 2 + 12 && b.bottom > pl.y - 3) swimTo = Math.max(swimTo, pl.y + 6);
+        if (b.bottom <= pl.y - 48) continue;   // nota: muy por encima del pilar (agua muy alta), pasa nadando
+        const px0 = this.player.x, near = Math.abs(px0 - (pl.x + pl.w / 2)) < pl.w / 2 + PW / 2 + 12;
+        if (near) swimTo = Math.max(swimTo, b.bottom);
+        if (pl.x >= px0 && pl.x - px0 < PW / 2 + 16) this.pillarBlock = 1;
+        else if (pl.x + pl.w <= px0 && px0 - (pl.x + pl.w) < PW / 2 + 16) this.pillarBlock = -1;
       }
       b.setVelocityY(Phaser.Math.Clamp((swimTo - b.bottom) * 8, -180, 180));
       this.coyote = 0;
@@ -1355,6 +1360,7 @@ class Level extends Phaser.Scene {
       }
     }
 
+    if (floating && this.pillarBlock && Math.sign(b.velocity.x) === this.pillarBlock) b.setVelocityX(0);   // nota: tambien frena el dash contra un pilar
     let wallNear = null;
     if (floating && dir && !this.climb) {
       WALLS.forEach(function (wl) {
