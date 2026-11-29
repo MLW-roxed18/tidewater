@@ -187,3 +187,11 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
   2. Nivel 2, seccion 4: pilares columnas 6, 7, 8 = 2, 3, 4, caja en la columna 5. El cangrejo patrulla ahora las columnas 3 a 4 (antes 3 a 5) para no chocar con la caja.
   3. Nivel 3, seccion 6: pilares columnas 16, 17, 18 = 2, 3, 4, caja en la columna 15 (justo despues de la fosa de 2). Se quito la mina de la columna 17 porque quedaba dentro de la escalera.
 - Se comprobo en el navegador que el agua queda contenida detras del pilar de 4 en los tres sitios. La subida se calculo con las medidas (no se probo a mano).
+
+## Monedas altas sin agua y animacion de las cajas (v3.0f)
+- **Monedas inalcanzables (nivel 3):** las monedas altas (`o`) solo se recogen nadando con agua alta, y en las secciones secas de parkour no hay agua. Se arreglo en las secciones 4 y 6 (base 1):
+  1. **Seccion 4:** dos monedas dobles sobre fosas. Antes de cada fosa hay ahora una caja pegada a un pilar de 2 casillas; se sube a la caja, al pilar y se salta la fosa, y en el salto se recogen las monedas. El cangrejo patrulla 2 casillas (antes 4) para dejar sitio a la segunda caja.
+  2. **Seccion 6:** igual para la moneda doble de la ultima fosa (caja + pilar de 2 en las columnas 11 y 12; el cangrejo patrulla 2 casillas en vez de 3). Las 3 monedas sobre fosas de 1 casilla pasan a la nueva letra `m`.
+- **Letra `m` (fila `air`):** moneda a la altura de un salto normal (`GY - 80`), para zonas secas. No hace falta agua ni pilar.
+- Las 2 monedas de la seccion 5 ya se alcanzaban saltando desde el pilar de 3, no se tocaron.
+- **Animacion de las cajas (`game.js`, `updateObjects` y `pushCrate`):** al empujarlas se inclinan hacia donde van (`lean`), tiemblan un poco y dan saltitos, y sueltan polvo cada 110 ms. Al soltarlas vuelven a enderezarse.

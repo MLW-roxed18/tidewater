@@ -937,7 +937,7 @@ class Level extends Phaser.Scene {
       const o = scene.add.circle(colx(s, c) + T / 2, y, 8, 0xffd166).setStrokeStyle(2, 0xfff3b0).setDepth(3);
       scene.coinObjs.push(o);
     };
-    LEVEL.coins.forEach(function (k) { addCoin(this, k.s, k.c, k.low ? GY - 14 : GY - HIGH_H - 20); }, this);
+    LEVEL.coins.forEach(function (k) { addCoin(this, k.s, k.c, k.low ? GY - 14 : k.mid ? GY - 80 : GY - HIGH_H - 20); }, this);
     this.gemObj = this.add.rectangle(colx(LEVEL.gem.s, LEVEL.gem.c) + T / 2, GY - 18, 16, 16, 0x9b5de5).setAngle(45)
       .setStrokeStyle(2, 0xd9b8ff).setDepth(3);
     // nota: gemas extra (letra g en la fila air), verdes para distinguirlas de la gema principal
@@ -1960,13 +1960,19 @@ class Level extends Phaser.Scene {
       const dy = targetCenterY - cr.rect.y;
       cr.rect.body.setVelocityY(Phaser.Math.Clamp(dy * 12, -260, 260));
       const x = cr.rect.x, y = cr.rect.y, hw = cr.w / 2, hh = cr.h / 2;
-      G.fillStyle(0x4b321d, 1); G.fillRoundedRect(x - hw, y - hh, cr.w, cr.h, 3);
-      G.fillStyle(0x7c5836, 1); G.fillRoundedRect(x - hw + 2, y - hh + 2, cr.w - 4, cr.h - 4, 2);
+      // nota: animacion de empuje, la caja se inclina hacia donde la empujan, tiembla y da saltitos mientras se mueve
+      cr.lean = (cr.lean || 0) + ((cr.moving ? (cr.dir || 1) * 0.1 : 0) - (cr.lean || 0)) * Math.min(1, dt * 14);
+      const wob = cr.moving ? Math.sin(time / 45) * 0.035 : 0, hop = cr.moving ? -Math.abs(Math.sin(time / 95)) * 2 : 0;
+      G.save(); G.translateCanvas(x, y + hh + hop); G.rotateCanvas(cr.lean + wob);
+      const bx = -hw, by = -cr.h;
+      G.fillStyle(0x4b321d, 1); G.fillRoundedRect(bx, by, cr.w, cr.h, 3);
+      G.fillStyle(0x7c5836, 1); G.fillRoundedRect(bx + 2, by + 2, cr.w - 4, cr.h - 4, 2);
       G.lineStyle(2, 0x2f1e10, 0.9);
-      G.lineBetween(x - hw + 3, y, x + hw - 3, y);
-      G.lineBetween(x - hw + 2, y - hh + 2, x + hw - 2, y + hh - 2);
-      G.lineStyle(2, 0x9aa5ad, 0.85); G.strokeRoundedRect(x - hw, y - hh, cr.w, cr.h, 3);
-      G.fillStyle(0xbfe3ff, 0.25); G.fillRect(x - hw + 3, y - hh + 2, cr.w - 6, 3);
+      G.lineBetween(bx + 3, by + hh, bx + cr.w - 3, by + hh);
+      G.lineBetween(bx + 2, by + 2, bx + cr.w - 2, by + cr.h - 2);
+      G.lineStyle(2, 0x9aa5ad, 0.85); G.strokeRoundedRect(bx, by, cr.w, cr.h, 3);
+      G.fillStyle(0xbfe3ff, 0.25); G.fillRect(bx + 3, by + 2, cr.w - 6, 3);
+      G.restore();
       if (lv > 0.12) { G.lineStyle(1.8, 0x9ad0ff, 0.65); G.strokeEllipse(x, surf + 1, cr.w + 10, 6); }
     }, this);
     this.wgates.forEach(function (wg) {
@@ -2010,7 +2016,7 @@ class Level extends Phaser.Scene {
       const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // nota: si el jugador ya va por arriba de la caja (salto) no la empuja
       if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
         const nx = r.x + dirIn * PUSH_V * dt;
-        if (!blocked(nx, this)) { r.x = nx; cr.moving = true; }
+        if (!blocked(nx, this)) { r.x = nx; cr.moving = true; cr.dir = dirIn; }
       }
     }
     // nota: si el agua baja con la caja encima de una fosa, se desliza al borde mas cercano
@@ -2018,6 +2024,7 @@ class Level extends Phaser.Scene {
       const p = PITS.filter(function (q) { const x0 = colx(q.s, q.a), x1 = colx(q.s, q.b) + T; return r.x > x0 - 4 && r.x < x1 + 4; })[0];
       const mid = (colx(p.s, p.a) + colx(p.s, p.b) + T) / 2; r.x += (r.x < mid ? -1 : 1) * 140 * dt;
     }
+    if (cr.moving && time - (cr.lastDust || 0) > 110) { cr.lastDust = time; this.burst(r.x - cr.dir * hw, r.y + cr.h / 2 - 2, 0xb8c4d0, 1, 14, -8); }
     if (cr.moving && time - (cr.lastPush || 0) > 260) {
       cr.lastPush = time; SFX.step(false); this.burst(r.x - dirIn * hw, r.y + cr.h / 2, 0xb8c4d0, 2, 18, -6);
       if (!cr.pushLogged) { cr.pushLogged = true; log('crate_push', { section: cr.s + 1 }); }

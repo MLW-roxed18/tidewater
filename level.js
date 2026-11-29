@@ -3,7 +3,7 @@
 // las secciones son de 18 columnas (el nivel 2 tiene 5) y la barra | solo separa secciones
 // cada nivel necesita exactamente 2 paredes (W), 3 tubos (T, uno por zona), 1 gema (G) y 1 meta (X)
 // techo: v = picos del techo, T = tubo
-// aire: o = moneda arriba con agua alta, c = moneda en el piso
+// aire: o = moneda arriba con agua alta, m = moneda a la altura de un salto (para zonas secas), c = moneda en el piso
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
@@ -66,10 +66,10 @@ const LEVEL_DEFS = {
     map: {
       //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
       ceil:   'T.................|..................|..................|..................|..................|..................|.T................|........T.........',
-      air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|.....oo.....oo..c.|.......goo......c.|..o.o.o.....oo....|...........ooo....|.....ooo..ooo.....',
-      enemy:  '......BBBB........|..................|..................|........CCCC......|..................|........CCC.......|............CCC...|..................',
-      obj:    '..........K.......|....K.............|....M.......K.....|..................|..K...........M...|..............K...|..........D.......|.........K.....D..',
-      plat:   '..................|.......23.........|.......1......222.|..................|......23..........|...............234|..................|..................',
+      air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|.....oo.....oo..c.|.......goo......c.|..m.m.m.....oo....|...........ooo....|.....ooo..ooo.....',
+      enemy:  '......BBBB........|..................|..................|........CC........|..................|........CC........|............CCC...|..................',
+      obj:    '..........K.......|....K.............|....M.......K.....|...K......K.......|..K...........M...|..........K...K...|..........D.......|.........K.....D..',
+      plat:   '..................|.......23.........|.......1......222.|....2......2......|......23..........|...........2...234|..................|..................',
       ground: 'F###^^^#####^^p#W#|F###########^^####|F#######^^^#######|F####^^#####^^####|F#######^^########|F#^#^#^#####^^####|F#P##^^G^^####p#W#|F#P##^^^###^^^###X'
     }
   }
@@ -118,6 +118,7 @@ function buildLevel(def) {
       if (t === 'T') L.pipes.push({ s: s, c: c });
       if (a === 'o') L.coins.push({ s: s, c: c, low: false });
       if (a === 'c') L.coins.push({ s: s, c: c, low: true });
+      if (a === 'm') L.coins.push({ s: s, c: c, low: false, mid: true });
       if (a === 'g') { const ph = rows.plat ? rows.plat.charAt(i) : '.'; L.bonusGems.push({ s: s, c: c, h: (ph >= '1' && ph <= '4') ? +ph : 0 }); }
     }
   }
