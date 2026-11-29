@@ -751,7 +751,8 @@ class Level extends Phaser.Scene {
     this.hp = HP_MAX; this.hurtUntil = 0; this.knockUntil = 0; this.knockV = 0;
     this.coyote = 0; this.buffer = 0; this.lastPull = 0;
     // nota: las paredes y los pilares cortan el agua: el agua llega hasta el pilar y no lo pasa, asi no sube al jugador por encima de el
-    this.W = makeWater(LW, LOW_H, HIGH_H, WALLS.concat(PLATS).map(function (wl) { return [colx(wl.s, wl.c), colx(wl.s, wl.c) + T]; }));
+    const doorDam = LEVEL.goal.s < NSEC - 1 ? [{ s: LEVEL.goal.s, c: LEVEL.goal.c }] : [];   // nota: con seccion despues de la puerta, el agua se queda de este lado
+    this.W = makeWater(LW, LOW_H, HIGH_H, WALLS.concat(PLATS, doorDam).map(function (wl) { return [colx(wl.s, wl.c), colx(wl.s, wl.c) + T]; }));
     for (let z = 0; z < NZ; z++) this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0);
     this.zOpen = [0, 0, 0];
     this.hazards = []; this.coinObjs = []; this.plugObjs = []; this.ceilObjs = []; this.wasFloat = false; this.lastAmb = 0;
@@ -1798,9 +1799,9 @@ class Level extends Phaser.Scene {
     const S = this.shark, den = S.dx;
     if (SHARK_ON) {   // nota: huecos en el piso donde vive el tiburon, sale de ellos y se mete cuando ya no te ve
       (this.sharkDens || [den]).forEach(function (dx) {
-        G.fillStyle(0x24323f, 1); G.fillEllipse(dx, GY + 1, 74, 21);
-        G.fillStyle(0x010305, 1); G.fillEllipse(dx, GY + 2, 62, 15);
-        G.fillStyle(0x0a1219, 1); G.fillEllipse(dx, GY + 4, 42, 7);
+        G.fillStyle(0x24323f, 1); G.fillEllipse(dx, GY + 1, 66, 20);
+        G.fillStyle(0x010305, 1); G.fillEllipse(dx, GY + 2, 54, 14);
+        G.fillStyle(0x0a1219, 1); G.fillEllipse(dx, GY + 4, 36, 7);
       });
     }
     G.fillStyle(0x070b10, 1); G.lineStyle(3, 0x070b10, 1);
@@ -1874,7 +1875,9 @@ class Level extends Phaser.Scene {
   buildStory() {
     const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
     this.catG = this.add.graphics().setDepth(4.5); this.catSeen = false; this.catMeowed = false;
-    this.catX = st.cat ? this.goalX - 46 : null;
+    this.catAfterDoor = LEVEL.goal.s < NSEC - 1;   // nota: el gato espera en la seccion de despues de la puerta
+    this.catX = st.cat ? (this.catAfterDoor ? colx(NSEC - 1, 12) + T / 2 : this.goalX - 46) : null;
+    if (this.catAfterDoor && LEVEL.shark) this.add.text(colx(LEVEL.goal.s - 1, 1), GY - 200, 'Stand on a crate to hide from the shark', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#cfe8ff' }).setAlpha(0.75).setDepth(5);
     this.catJumpY = 0; this.catFaceOverride = null;
     st.prints.forEach(function (p, i) {
       const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 7 : -7), y = GY + 9 + (i % 2 ? 4 : -2);
@@ -2015,6 +2018,7 @@ class Level extends Phaser.Scene {
       if (scene.wgates.some(function (wg) { return wg.open < 0.85 && nx + hw > wg.x && nx - hw < wg.x + T; })) return true;
       if (scene.platRects.some(function (pl) { return nx + hw > pl.x && nx - hw < pl.x + pl.w && r.y + cr.h / 2 > pl.y + 2; })) return true;   // nota: no pasa por dentro de un pilar
       if (!floating && pitAt(nx)) return true;
+      if (scene.catAfterDoor && nx + hw > scene.goalX - 6) return true;   // nota: las cajas no pasan la puerta
       return false;
     };
     cr.moving = false;
@@ -2112,7 +2116,8 @@ class Level extends Phaser.Scene {
   startOutro() {
     this.cutscene = 'outro'; this.cutT = 0;
     this.done = true; this.finalMs = this.time.now - this.startTime;
-    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
+    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(!!this.catAfterDoor);   // nota: si el gato esta despues de la puerta el jugador cae al piso y camina
+    this.floatingNow = false; this.swimSticky = false; this.reunion = null;
     SFX.meow();
     const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
   }
@@ -2126,7 +2131,24 @@ class Level extends Phaser.Scene {
       this.updateCinema(dt, time);
     } else if (this.cutscene === 'outro') {
       const t = this.cutT;
-      if (this.catX !== null) {
+      if (this.catX !== null && this.catAfterDoor) {
+        // nota: 1) se abre la puerta, 2) el jugador camina hacia el gato, 3) el gato salta y salen corazones
+        const bd = this.player.body, target = this.catX - 34;
+        this.floatingNow = false; this.swimSticky = false;
+        if (t < 1.4) bd.setVelocityX(0);
+        else if (this.player.x < target - 2) { bd.setVelocityX(Math.min(150, (target - this.player.x) * 4 + 40)); this.facing = 1; }
+        else {
+          bd.setVelocityX(0); this.facing = 1;
+          if (this.reunion === null) { this.reunion = t; SFX.meow(); log('cat_found', {}); }
+        }
+        if (this.reunion !== null) {
+          const u = t - this.reunion;
+          this.catJumpY = Math.abs(Math.sin(u * 5.2)) * 22;
+          if (Math.random() < dt * 5) this.hearts.push({ x: this.catX - 10 + (Math.random() - 0.5) * 24, y: GY - 48, t: 0 });
+          if (u >= 2.8) this.skipCutscene();
+        }
+        if (t > 16) this.skipCutscene();
+      } else if (this.catX !== null) {
         this.player.x += (this.catX - 28 - this.player.x) * Math.min(1, dt * 4);
         this.facing = 1;
         this.catJumpY = Math.abs(Math.sin(t * 5.2)) * 22;
@@ -2266,7 +2288,7 @@ class Level extends Phaser.Scene {
     {   // nota: el tiburon nunca sale de su zona, las paredes miden T y el cuerpo con cola mide unos 52 px hacia cada lado
       const zs = S.z !== undefined ? S.z : 2;
       const lo = ZB[zs] + (zs === 0 ? 0 : T / 2) + 52, hiS = ZB[zs + 1] - (zs === NZ - 1 ? 0 : T / 2) - 52;
-      S.x = Phaser.Math.Clamp(S.x, lo, hiS);
+      S.x = Phaser.Math.Clamp(S.x, lo, this.catAfterDoor && zs === NZ - 1 ? Math.min(hiS, this.goalX - 60) : hiS);   // nota: ni pasa la puerta
     }
     const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele';
     const yBase = Math.min(sf + 10, GY - 12) + (bite ? -4 : 0), dep = S.dep || 0, y = yBase + dep * Math.max(0, GY + 3 - yBase);
