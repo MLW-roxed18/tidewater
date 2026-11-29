@@ -174,3 +174,6 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - The timed plug, the linked plugs, the shark dens and the paw prints moved 3 sections (`timedPlugs` s 6, `links` 6 and 7, `sharkDens` 7).
 - `drawCatAt` has an optional body color so the cinematic cat can have a rim.
 - The shark was not changed. It still needs a description of what fails.
+
+## Fix: the water carried the player over the pillars (v3.0c)
+- With high water the player floated up to the surface and swam over the stone pillars (the 3-tile pillar is as tall as the highest water), skipping the crate parkour in levels 2 and 3. Now, when the player is floating next to a pillar and below its top, the water cannot lift him above it (`swimTo` in `update`). He stays beside the pillar. To get on top he needs the crate, as designed. Standing on top of a pillar is not changed.

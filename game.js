@@ -1322,7 +1322,13 @@ class Level extends Phaser.Scene {
     this.wasFloat = floating;
     b.setAllowGravity(!floating); this.floatingNow = floating; this.floatSec = zn;
     if (floating) {
-      b.setVelocityY(Phaser.Math.Clamp((surf - 3 + 10 * (1 - pLvl) - b.bottom) * 8, -180, 180));
+      // nota: el agua no sube al jugador por encima de un pilar que tiene al lado: si no, con agua alta nadaba por encima y se saltaba el parkour
+      let swimTo = surf - 3 + 10 * (1 - pLvl);
+      for (let i = 0; i < this.platRects.length; i++) {
+        const pl = this.platRects[i];
+        if (Math.abs(this.player.x - (pl.x + pl.w / 2)) < pl.w / 2 + PW / 2 + 12 && b.bottom > pl.y - 3) swimTo = Math.max(swimTo, pl.y + 6);
+      }
+      b.setVelocityY(Phaser.Math.Clamp((swimTo - b.bottom) * 8, -180, 180));
       this.coyote = 0;
     }
 
