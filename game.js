@@ -527,6 +527,8 @@ function birdInit(e) {
   Object.assign(e, { fd: 1, fp: 0, flap: 0, fmode: 'flap', ft: 1.2, head: 0.3, pitch: 0, pst: 'fly', drops: [], rings: [], dropT: 0, flaps: 0 });
 }
 
+const BIRD_WALL_GAP = 64;   // nota: distancia minima del centro del pelicano a la pared, para que ni las alas la crucen
+function birdBounds(z) { return { lo: ZB[z] + (z === 0 ? 0 : T / 2) + BIRD_WALL_GAP, hi: ZB[z + 1] - (z === NZ - 1 ? 0 : T / 2) - BIRD_WALL_GAP }; }
 const BIRD_SIGHT = 380;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
 const BIRD_K = 1.3;   // nota: escala del pajaro, la caja de dano usa la misma
 function drawBird(G, ox, oy, d, st, time, b) {
@@ -911,7 +913,7 @@ class Level extends Phaser.Scene {
     this.goalOpen = 0;
     this.buildStory();
 
-    this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else birdInit(o); return o; });
+    this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else { birdInit(o); o.z = zoneOf(x0 + 20); const bb = birdBounds(o.z); o.x0 = Math.max(o.x0, bb.lo - 20); o.x1 = Math.min(o.x1, bb.hi + 20); o.x = Phaser.Math.Clamp(o.x, bb.lo, bb.hi); } return o; });
     this.crabG = this.add.graphics().setDepth(1.45);
     this.enG = this.add.graphics().setDepth(4);
     this.sharkDens = SHARK_DENS.map(function (d) { return colx(d.s, d.c) + T / 2; });
@@ -1721,7 +1723,7 @@ class Level extends Phaser.Scene {
     };
     // nota: el pelicano ve al jugador que nada en su zona, lo sigue y se lanza sobre el (antes solo se lanzaba al azar)
     const birdFollow = function (e, tx, mult) {
-      const zb = zoneOf(e.x), lo = ZB[zb] + (zb === 0 ? 0 : T / 2) + 30, hiB = ZB[zb + 1] - (zb === NZ - 1 ? 0 : T / 2) - 30;
+      const bb = birdBounds(e.z === undefined ? zoneOf(e.x) : e.z), lo = bb.lo, hiB = bb.hi;
       const dxb = tx - e.x; e.dir = dxb > 0 ? 1 : -1;
       e.x = Phaser.Math.Clamp(e.x + e.dir * Math.min(e.v * mult * dt, Math.abs(dxb)), lo, hiB);
     };
@@ -1756,6 +1758,7 @@ class Level extends Phaser.Scene {
         else if (e.st === 'dive') { const p = 1 - Math.max(0, e.tm) / 0.3; e.y = yFly + (yS - yFly) * p * p; if (e.tm <= 0) { e.st = 'stay'; e.tm = 0.35; SFX.splash(); this.burst(e.x, yS, 0x9ad0ff, 8, 60, -60); } }
         else if (e.st === 'stay') { e.y = yS; if (e.tm <= 0) { e.st = 'rise'; e.tm = 0.7; } }
         else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && Math.abs(pxB - e.x) < BIRD_SIGHT) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
+        { const bb = birdBounds(e.z === undefined ? z : e.z); e.x = Phaser.Math.Clamp(e.x, bb.lo, bb.hi); }   // nota: tope final, ningun estado deja pasar al pelicano por la pared
         const x = e.x, y = e.y, d = e.dir, diving = e.st === 'dive' || e.st === 'stay';
         if (e.st === 'warn') { G.lineStyle(2, 0xcfe8ff, 0.5); G.strokeEllipse(x, yS, 44 + Math.sin(time / 90) * 8, 8); G.lineStyle(3, 0x070b10, 1); }
         const bv = this.birdVis(e, dt, time, yS, Math.max(0, 1 - Math.abs(this.player.x - e.x) / 700));
@@ -1852,7 +1855,7 @@ class Level extends Phaser.Scene {
     if (!DASH_ON) { t.setVisible(false); return; }
     const cx = 28, cy = 84, r = 13, wet = this.floatingNow, cd = this.dashCd, ready = cd <= 0;
     const key = PADUI.active ? PADUI.glyph('dash') : 'X / Shift';
-    const teach = !this.dashUsed && !this.cutscene && !this.dead && !this.done;
+    const teach = SHOW_KEYS_HINT && !this.dashUsed && !this.cutscene && !this.dead && !this.done;   // nota: el texto y la flecha del dash tambien explican controles, se apagan con SHOW_KEYS_HINT
     if (teach && wet) {
       const pulse = 0.5 + 0.5 * Math.sin(time / 140);
       t.setText('Dash  ' + key + '  \u27A4').setVisible(true).setAlpha(0.75 + 0.25 * pulse);
