@@ -10,7 +10,7 @@
 // objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta),
 //   M = mina marina de pinchos en el piso (no explota, solo pincha: hay que saltarla)
 // gema extra (fila air): g = gema bonus, se pone encima del pilar (fila plat) de su misma columna; no hace falta para ganar
-// pilares (fila plat, opcional): 1 o 2 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K)
+// pilares (fila plat, opcional): 1 a 4 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K; un pilar de 4 es un dique que sostiene el agua alta y se sube por una escalera 2-3-4)
 // historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true }
 //   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta
 // opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
@@ -47,10 +47,10 @@ const LEVEL_DEFS = {
       //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
       ceil:   '..................|.T................|.T................|..................|.......T..vv......',
       air:    '..........cc......|.......oooo.......|....ooooo.........|..........cc......|.............ooo..',
-      enemy:  '..................|..................|.........BBBB.....|..CCC.............|....CCCC..........',
+      enemy:  '..................|..................|.........BBBB.....|..CC..............|....CCCC..........',
       trap:   '..................|....r...R.........|..................|..................|..........sS......',
-      obj:    '.....K.......M....|.........K........|...........D......|......K.....M.....|..................',
-      plat:   '......22........1.|..................|..................|.......2..........|..................',
+      obj:    '.....K.....M.K....|.........K........|...........D......|....K.......M.....|..................',
+      plat:   '......22......234.|..................|..................|.....234..........|..................',
       ground: 'F#######^^########|F#P#######^^^###W#|Fp##^^G^^######W##|F#######^^####^^##|F#P#####P####P^^#X'
     }
   },
@@ -68,8 +68,8 @@ const LEVEL_DEFS = {
       ceil:   'T.................|..................|..................|..................|..................|..................|.T................|........T.........',
       air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|.....oo.....oo..c.|.......goo......c.|..o.o.o.....oo....|...........ooo....|.....ooo..ooo.....',
       enemy:  '......BBBB........|..................|..................|........CCCC......|..................|........CCC.......|............CCC...|..................',
-      obj:    '..........K.......|....K.............|....M.......K.....|..................|..K...........M...|................M.|..........D.......|.........K.....D..',
-      plat:   '..................|.......23.........|.......1......222.|..................|......23..........|...............1..|..................|..................',
+      obj:    '..........K.......|....K.............|....M.......K.....|..................|..K...........M...|..............K...|..........D.......|.........K.....D..',
+      plat:   '..................|.......23.........|.......1......222.|..................|......23..........|...............234|..................|..................',
       ground: 'F###^^^#####^^p#W#|F###########^^####|F#######^^^#######|F####^^#####^^####|F#######^^########|F#^#^#^#####^^####|F#P##^^G^^####p#W#|F#P##^^^###^^^###X'
     }
   }
@@ -118,7 +118,7 @@ function buildLevel(def) {
       if (t === 'T') L.pipes.push({ s: s, c: c });
       if (a === 'o') L.coins.push({ s: s, c: c, low: false });
       if (a === 'c') L.coins.push({ s: s, c: c, low: true });
-      if (a === 'g') { const ph = rows.plat ? rows.plat.charAt(i) : '.'; L.bonusGems.push({ s: s, c: c, h: (ph >= '1' && ph <= '3') ? +ph : 0 }); }
+      if (a === 'g') { const ph = rows.plat ? rows.plat.charAt(i) : '.'; L.bonusGems.push({ s: s, c: c, h: (ph >= '1' && ph <= '4') ? +ph : 0 }); }
     }
   }
   // nota: trampas, cada reja o boca busca la placa mas cercana de su misma seccion
@@ -153,7 +153,7 @@ function buildLevel(def) {
     for (let s = 0; s < SECTIONS; s++) {
       for (let c = 1; c <= COLS; c++) {
         const ch = rows.plat.charAt(s * COLS + c - 1);
-        if (ch >= '1' && ch <= '3') L.plats.push({ s: s, c: c, h: +ch });
+        if (ch >= '1' && ch <= '4') L.plats.push({ s: s, c: c, h: +ch });
       }
     }
   }
