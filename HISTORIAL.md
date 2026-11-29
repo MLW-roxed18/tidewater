@@ -136,3 +136,8 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 
 ## Pelicano y compuerta de agua (v2.4e)
 - **Pelicano cruzaba la compuerta del nivel 2 y seguia viendo al jugador:** la compuerta de agua (`D`) esta dentro del tramo de patrulla del pelicano (zona 2) y solo las paredes (`W`) lo limitaban. Ahora cada compuerta de agua corta la zona en segmentos (`BIRD_CUTS`, `birdSegIdx`, `BIRD_GATE_GAP`): el pelicano no cruza la compuerta, y si el jugador esta al otro lado (otro segmento) lo pierde de vista y vuelve a sus picadas al azar. Si el tramo queda muy corto, la patrulla se alarga hacia el lado libre.
+
+## Final del nivel 2: tapones en secuencia (v2.4f)
+- **Al morir tras completar la secuencia quedaba bloqueado:** `seqDone` seguia en true aunque `respawn` reabria los tapones, y `seqLocked` negaba todo tirón. Ahora `respawn` reinicia la secuencia si sus tapones se reiniciaron.
+- **Ya no se bloquean los tapones al completar la secuencia:** se puede abrir uno para bajar el agua (la secuencia se anula y hay que volver a tapar desde ese numero), asi no te quedas flotando sin poder bajar.
+- **Meta:** se termina al llegar 14 px antes del borde de la reja (`goalX - 14`), porque flotando sobre agua alta la puerta queda abajo.

@@ -1419,7 +1419,7 @@ class Level extends Phaser.Scene {
       this.lastPull = time;
       near.pulled = true; this.stuckT = 0; this.hintLogged = false;
       const wasPlugged = !near.open, wetBlock = near.open && this.W.at(near.cx) - LOW_H > CLOSE_MAX_H;
-      const seqLocked = near.seqIdx > 0 && this.seqDone;
+      const seqLocked = false;   // nota: antes la secuencia completa bloqueaba los tapones y el agua no se podia bajar
       if (time < near.lock || wetBlock || seqLocked) {
         near.deny = 1; rumble(40, 0.2); SFX.blocked(); log('plug_blocked', { section: near.s + 1, wet: wetBlock });
       } else if (near.seqIdx > 0 && !wasPlugged && near.seqIdx !== this.seqNext) {
@@ -1446,8 +1446,8 @@ class Level extends Phaser.Scene {
             this.seqDone = true; SFX.gem();
             this.burst(near.cx, GY - 24, 0x52b788, 12, 60, -50);
           } else SFX.ready();
-        } else if (near.seqIdx > 0 && near.open && !this.seqDone) {
-          this.seqNext = Math.max(1, near.seqIdx);
+        } else if (near.seqIdx > 0 && near.open) {
+          if (this.seqDone) { this.seqDone = false; this.seqNext = near.seqIdx; } else this.seqNext = Math.max(1, near.seqIdx);
         }
         if (near.linkPartner) {
           const lp = near.linkPartner;
@@ -1502,7 +1502,7 @@ class Level extends Phaser.Scene {
       this.burst(this.flagX[s] + 10, GY - 54, 0x52b788, 12, 70, -40);
     }
     this.eyes.setPosition(this.player.x + this.facing * 5, this.player.y - 6);
-    if (this.player.x > this.goalX) this.finish();
+    if (this.player.x > this.goalX - 14) this.finish();   // nota: la puerta esta abajo, flotando se llega al borde de la reja
   }
 
   readPad() {
@@ -2380,6 +2380,8 @@ class Level extends Phaser.Scene {
         }, this);
       }
     }
+    { const sq = this.plugObjs.filter(function (p) { return p.seqIdx > 0; });
+      if (sq.length && !sq.some(function (p) { return !p.open; })) { this.seqDone = false; this.seqNext = 1; } }   // nota: antes seqDone quedaba en true con los tapones reiniciados y bloqueaba todo
     if (!this.seqDone) this.seqNext = 1;
     this.player.setFillStyle(0xe9ecef); this.eyes.setVisible(true);
     const rx = this.flagX[this.checkpoint] + 40, ry = GY - PH / 2 - 2;
