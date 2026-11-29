@@ -469,6 +469,7 @@ function drawSpikes(g, x, y, w, dir, st, alpha) {
 }
 
 const INK = 0x070b10, RIM = 0x2a3d4a, EYE = 0xdfe8ee;
+const BIRD_INK = 0x1c2c3a, BIRD_RIM = 0x7fa9c6;   // nota: el pelicano es un poco mas claro y con borde azul pálido para verse en la oscuridad (antes casi negro)
 function rimEllipse(G, cx, cy, rx, ry, a0, a1, w, alpha) {
   G.lineStyle(w || 1.5, RIM, alpha === undefined ? 0.9 : alpha); G.beginPath();
   for (let i = 0; i <= 14; i++) { const a = a0 + (a1 - a0) * i / 14; const px = cx + Math.cos(a) * rx, py = cy + Math.sin(a) * ry; if (i === 0) G.moveTo(px, py); else G.lineTo(px, py); }
@@ -548,15 +549,15 @@ function drawBird(G, ox, oy, d, st, time, b) {
 }
 function drawBirdLocal(G, x, y, d, st, time, b) {
   const flap = b ? b.flap : Math.sin(time / (st === 'warn' ? 50 : 150));
-  G.fillStyle(INK, 1);
+  G.fillStyle(BIRD_INK, 1);
   if (st === 'dive' || st === 'stay') {
     if (st === 'dive') { G.lineStyle(1, 0xcfe8ff, 0.4); G.lineBetween(x - 7, y - 30, x - 7, y - 58); G.lineBetween(x + 7, y - 34, x + 7, y - 66); G.lineBetween(x, y - 28, x, y - 52); }
-    G.fillStyle(INK, 1);
+    G.fillStyle(BIRD_INK, 1);
     G.fillTriangle(x - 4, y - 8, x + 4, y - 8, x, y - 26);
-    G.fillEllipse(x, y - 2, 15, 26);
+    G.fillEllipse(x, y - 2, 15, 26); G.lineStyle(1.3, BIRD_RIM, 0.6); G.strokeEllipse(x, y - 2, 15, 26);
     G.fillTriangle(x - 6, y - 10, x - 17, y - 22, x - 5, y + 8); G.fillTriangle(x + 6, y - 10, x + 17, y - 22, x + 5, y + 8);
-    G.lineStyle(1.3, RIM, 0.8); G.lineBetween(x - 17, y - 22, x - 5, y + 8); G.lineBetween(x + 17, y - 22, x + 5, y + 8);
-    G.fillStyle(INK, 1); G.fillRect(x - 2.5, y + 8, 5, 10);
+    G.lineStyle(1.3, BIRD_RIM, 0.8); G.lineBetween(x - 17, y - 22, x - 5, y + 8); G.lineBetween(x + 17, y - 22, x + 5, y + 8);
+    G.fillStyle(BIRD_INK, 1); G.fillRect(x - 2.5, y + 8, 5, 10);
     G.fillCircle(x, y + 20, 5);
     G.fillTriangle(x - 3.5, y + 22, x + 3.5, y + 22, x, y + 40); G.fillTriangle(x - 1, y + 36, x + 1, y + 36, x + 3, y + 42);
     eyeGlow(G, x + d * 2.5, y + 19, 1.3);
@@ -566,18 +567,18 @@ function drawBirdLocal(G, x, y, d, st, time, b) {
   const FEATH = [[2, 0], [0, -14], [-9, -37], [-20, -30], [-18, -26], [-26, -22], [-21, -19], [-30, -13], [-23, -11], [-28, -5], [-18, -3], [-14, 2]];
   const wing = function (ox, oy, sc, lag) {
     const pts = FEATH.map(function (q, i) { const tip = i >= 2 && i <= 9; return { x: ox + d * q[0] * sc, y: oy + q[1] * sc * hgt + (tip ? lag : 0) }; });
-    G.fillStyle(INK, 1); G.fillPoints(pts, true);
-    G.lineStyle(1.3, RIM, 0.75); G.lineBetween(pts[0].x, pts[0].y, pts[1].x, pts[1].y); G.lineBetween(pts[1].x, pts[1].y, pts[2].x, pts[2].y);
+    G.fillStyle(BIRD_INK, 1); G.fillPoints(pts, true); G.lineStyle(1.3, BIRD_RIM, 0.6); G.strokePoints(pts, true);
+    G.lineStyle(1.3, BIRD_RIM, 0.75); G.lineBetween(pts[0].x, pts[0].y, pts[1].x, pts[1].y); G.lineBetween(pts[1].x, pts[1].y, pts[2].x, pts[2].y);
   };
   wing(x + d * 9, y - 4, 0.8, 2 - flap * 2);
-  G.fillStyle(INK, 1);
+  G.fillStyle(BIRD_INK, 1);
   G.fillTriangle(x - d * 12, y - 2, x - d * 12, y + 5, x - d * 34, y + 10 + flap * 1.5);
   G.fillTriangle(x - d * 16, y, x - d * 16, y + 3, x - d * 36, y + 4);
-  G.fillEllipse(x, y, 34, 15);
+  G.fillEllipse(x, y, 34, 15); G.lineStyle(1.3, BIRD_RIM, 0.6); G.strokeEllipse(x, y, 34, 15);
   rimEllipse(G, x, y, 17, 7.5, Math.PI + 0.3, 2 * Math.PI - 0.5, 1.3, 0.7);
   const hd = b ? b.head : 0, hx = -hd * 2, hy = hd * 7;
-  G.lineStyle(5, INK, 1); G.lineBetween(x + d * 11, y - 2, x + d * (19 + hx), y - 9 + hy);
-  G.fillStyle(INK, 1); G.fillCircle(x + d * (21 + hx), y - 10 + hy, 5);
+  G.lineStyle(5, BIRD_INK, 1); G.lineBetween(x + d * 11, y - 2, x + d * (19 + hx), y - 9 + hy);
+  G.fillStyle(BIRD_INK, 1); G.fillCircle(x + d * (21 + hx), y - 10 + hy, 5);
   G.fillTriangle(x + d * (24 + hx), y - 13 + hy, x + d * (24 + hx), y - 7 + hy, x + d * (36 + hx * 0.4), y - 6 + hy * 1.5);
   G.fillTriangle(x + d * (31 + hx * 0.5), y - 7 + hy * 1.3, x + d * (36 + hx * 0.4), y - 6 + hy * 1.5, x + d * (33 + hx * 0.4), y - 1 + hy * 1.7);
   eyeGlow(G, x + d * (22 + hx), y - 11 + hy, 1.4);

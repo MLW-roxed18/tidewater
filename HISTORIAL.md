@@ -141,3 +141,6 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Al morir tras completar la secuencia quedaba bloqueado:** `seqDone` seguia en true aunque `respawn` reabria los tapones, y `seqLocked` negaba todo tirón. Ahora `respawn` reinicia la secuencia si sus tapones se reiniciaron.
 - **Ya no se bloquean los tapones al completar la secuencia:** se puede abrir uno para bajar el agua (la secuencia se anula y hay que volver a tapar desde ese numero), asi no te quedas flotando sin poder bajar.
 - **Meta:** se termina al llegar 14 px antes del borde de la reja (`goalX - 14`), porque flotando sobre agua alta la puerta queda abajo.
+
+## Pelicano mas visible (v2.4g)
+- El pelicano era casi negro (`INK`) con un borde muy tenue y en el nivel 3 casi no se veia. Ahora usa `BIRD_INK` (azul gris oscuro) y `BIRD_RIM` (borde azul palido) con contorno en alas, cuerpo y picada. Si aun se ve poco, sube `BIRD_INK` o la opacidad de los contornos (0.6) en `drawBirdLocal`.
