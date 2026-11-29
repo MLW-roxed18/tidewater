@@ -874,6 +874,7 @@ class Level extends Phaser.Scene {
     }, this);
 
     this.gaugeG = this.add.graphics().setDepth(2.9);
+    this.gaugeHud = this.add.graphics().setScrollFactor(0).setDepth(10); this.gaugeA = 0;   // nota: una sola barra del agua fija en pantalla, solo se ve cerca de un tapon
     this.stuckT = 0; this.hintPlug = null;
     this.pipeX = []; this.pipeL = [];
     for (let s = 0; s < PIPES.length; s++) {
@@ -1007,15 +1008,21 @@ class Level extends Phaser.Scene {
     W.step(dt, srcs, sinks);
     this.updateObjects(dt, time);
     if (this.gaugeG) {
-      const gg = this.gaugeG; gg.clear();
-      if (GAUGE) this.plugObjs.forEach(function (p) {
-        const gx = p.cx - 34, top = GY - HIGH_H, lv = Phaser.Math.Clamp(this.lvlAt(p.cx), 0, 1), fh = lv * HIGH_H;
-        gg.fillStyle(0x06121a, 0.55); gg.fillRect(gx, top, 8, HIGH_H);
-        gg.fillStyle(lv > 0.85 ? 0xffd166 : 0x58b4e8, 0.9); gg.fillRect(gx + 1, GY - fh, 6, fh);
-        gg.lineStyle(1.5, 0xdff1ff, 0.85); gg.strokeRect(gx, top, 8, HIGH_H);
-        gg.fillStyle(0xdff1ff, 0.95); gg.fillTriangle(gx - 7, top, gx - 1, top - 4, gx - 1, top + 4);          // nota: marca de nivel alto
-        gg.fillTriangle(gx - 7, GY - 4, gx - 1, GY - 8, gx - 1, GY);                                         // nota: marca de nivel bajo
-      }, this);
+      this.gaugeG.clear();
+      const gh = this.gaugeHud; gh.clear();
+      // nota: barra unica del tapon mas cercano, aparece al acercarte y se desvanece al alejarte
+      let near = null, nd = 1e9;
+      if (GAUGE && !this.cutscene && !this.done) this.plugObjs.forEach(function (p) { const d = Math.abs(p.cx - this.player.x); if (d < nd) { nd = d; near = p; } }, this);
+      const want = near && nd < 4 * T ? Phaser.Math.Clamp((4 * T - nd) / T, 0, 1) : 0;
+      this.gaugeA += (want - this.gaugeA) * Math.min(1, dt * 8);
+      if (near && this.gaugeA > 0.02) {
+        const a = this.gaugeA, bw = 12, bh = 120, gx = this.cameras.main.width - 34, top = 96, lv = Phaser.Math.Clamp(this.lvlAt(near.cx), 0, 1), fh = lv * bh;
+        gh.fillStyle(0x06121a, 0.6 * a); gh.fillRoundedRect(gx - 3, top - 3, bw + 6, bh + 6, 4);
+        gh.fillStyle(lv > 0.85 ? 0xffd166 : 0x58b4e8, 0.95 * a); gh.fillRect(gx, top + bh - fh, bw, fh);
+        gh.lineStyle(1.5, 0xdff1ff, 0.85 * a); gh.strokeRect(gx, top, bw, bh);
+        gh.fillStyle(0xdff1ff, 0.95 * a); gh.fillTriangle(gx - 9, top, gx - 2, top - 4, gx - 2, top + 4);
+        gh.fillTriangle(gx - 9, top + bh, gx - 2, top + bh - 4, gx - 2, top + bh + 4);
+      }
     }
     const wg = this.waterG; wg.clear();
     this.waveG.clear(); this.foamG.clear();
