@@ -1864,17 +1864,18 @@ class Level extends Phaser.Scene {
     });
   }
 
-  drawCatAt(g, x, y, face, sw, h, blink, glow) {
-    g.fillStyle(0x070b10, 1);
+  drawCatAt(g, x, y, face, sw, h, blink, glow, body) {
+    const bc = body || 0x070b10;
+    g.fillStyle(bc, 1);
     g.fillEllipse(x, y - 12 - h / 2, 22, 26 + h);                          // cuerpo
     g.fillCircle(x + face * 2, y - 30 - h, 9);                              // cabeza
     g.fillTriangle(x + face * 2 - 8, y - 34 - h, x + face * 2 - 5, y - 44 - h, x + face * 2 - 1, y - 36 - h);
     g.fillTriangle(x + face * 2 + 8, y - 34 - h, x + face * 2 + 5, y - 44 - h, x + face * 2 + 1, y - 36 - h);
-    g.lineStyle(4, 0x070b10, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // cola que se mece
+    g.lineStyle(4, bc, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // cola que se mece
     g.lineTo(x - face * 18, y - 10 - h); g.lineTo(x - face * 20 + sw * 0.4, y - 22 - h - (h > 0 ? 8 : 0)); g.lineTo(x - face * 16 + sw, y - 30 - h - (h > 0 ? 10 : 0)); g.strokePath();
     if (!blink) {
       g.fillStyle(0xe3f06a, 1); g.fillCircle(x + face * 2 - 3.5, y - 31 - h, 2.0); g.fillCircle(x + face * 2 + 3.5, y - 31 - h, 2.0);
-      g.fillStyle(0x070b10, 1); g.fillRect(x + face * 2 - 4, y - 33 - h, 1, 4); g.fillRect(x + face * 2 + 3, y - 33 - h, 1, 4);
+      g.fillStyle(bc, 1); g.fillRect(x + face * 2 - 4, y - 33 - h, 1, 4); g.fillRect(x + face * 2 + 3, y - 33 - h, 1, 4);
     }
     g.fillStyle(0xe3f06a, glow || 0.14); g.fillCircle(x + face * 2, y - 31 - h, 16);
   }
@@ -2042,12 +2043,28 @@ class Level extends Phaser.Scene {
   }
 
   // nota: cinematica inicial donde el gato escapa por una reja rota (C1)
+  // nota: cinematica de pantalla completa antes del Tutorial (calle bajo la lluvia, el gato se mete a la alcantarilla); se salta con espacio, E, A o el boton
   startIntro() {
     this.cutscene = 'intro'; this.cutT = 0;
-    this.introData = { grateX: 168, catX: 132, catY: GY, broke: false, meowed: false };
+    this.cin = { meow: false, clink: false, rattle: false, slam: false, splash: false, shake: false, run: 0 };
     this.player.body.reset(72, GY - PH - 2);
     this.player.body.setAllowGravity(false); this.player.body.setVelocity(0, 0);
+    this.cinG = this.add.graphics().setScrollFactor(0).setDepth(60);
+    this.cinCatRim = this.add.graphics().setScrollFactor(0).setDepth(60.9);
+    this.cinCat = this.add.graphics().setScrollFactor(0).setDepth(61);
+    this.cinHero = this.add.image(0, 0, 'h_idle0').setScrollFactor(0).setDepth(62).setOrigin(0.5, 1);
+    const tf = { fontFamily: 'Trebuchet MS, system-ui, sans-serif', color: '#e8f1f8' };
+    this.cinText = this.add.text(480, 513, '', Object.assign({ fontSize: '22px' }, tf)).setScrollFactor(0).setDepth(66).setOrigin(0.5);
+    this.cinBub = this.add.text(0, 0, '', Object.assign({ fontSize: '24px', fontStyle: 'italic' }, tf)).setScrollFactor(0).setDepth(66).setOrigin(0.5);
+    this.cinFade = this.add.rectangle(480, 270, 960, 540, 0x000000, 1).setScrollFactor(0).setDepth(67);
+    this.cinFlash = this.add.rectangle(480, 270, 960, 540, 0xdff1ff, 0).setScrollFactor(0).setDepth(65);
     const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
+    const kh = document.getElementById('keys'); if (kh) kh.style.display = 'none';
+  }
+
+  endCinema() {
+    ['cinG', 'cinCatRim', 'cinCat', 'cinHero', 'cinText', 'cinBub', 'cinFade', 'cinFlash'].forEach(function (k) { if (this[k]) { this[k].destroy(); this[k] = null; } }, this);
+    updateKeysHint(this.padSeen);
   }
 
   skipCutscene() {
@@ -2056,6 +2073,7 @@ class Level extends Phaser.Scene {
     this.cutscene = null; this.cutG.clear();
     const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'none';
     if (kind === 'intro') {
+      this.endCinema();
       this.player.body.setAllowGravity(true);
       this.player.body.reset(this.flagX[0] + 40 - PW / 2, GY - PH - 2);
       showLevelTitle(CURRENT_LEVEL.name, CURRENT_LEVEL.desc, 60);
@@ -2078,36 +2096,7 @@ class Level extends Phaser.Scene {
     if (JD(kb.space) || JD(kb.e) || PAD.ok || PAD.pull) { this.skipCutscene(); return; }
     const g = this.cutG; g.clear();
     if (this.cutscene === 'intro') {
-      const d = this.introData, t = this.cutT;
-      if (t > 0.35 && !d.meowed) { d.meowed = true; SFX.meow(); }
-      if (t > 1.25 && !d.broke) {
-        d.broke = true; SFX.slam(); this.cameras.main.shake(120, 0.004);
-        this.burst(d.grateX, GY - 28, 0x9aa5ad, 10, 60, -24);
-        this.burst(d.grateX + 18, GY - 8, 0x9ad0ff, 8, 45, -26);
-      }
-      // reja oxidada que se rompe al escapar el gato
-      const gx = d.grateX;
-      g.fillStyle(0x03080c, 0.85); g.fillRoundedRect(gx - 18, GY - 58, 36, 58, { tl: 16, tr: 16, bl: 0, br: 0 });
-      g.lineStyle(3, 0x6b4a32, 0.95);
-      for (let bx = -12; bx <= 12; bx += 8) {
-        const bent = d.broke ? (bx < 0 ? -10 : 12) : 0;
-        g.lineBetween(gx + bx, GY - 54, gx + bx + bent, GY);
-      }
-      let cx = 132, cy = GY, face = -1, h = 0;
-      if (t < 1.25) {
-        cx = 132; face = t < 0.7 ? -1 : 1;
-      } else if (t < 2.9) {
-        const u = (t - 1.25) / 1.65;
-        cx = 132 + u * 260; cy = GY - Math.abs(Math.sin(u * Math.PI * 3)) * 22; face = 1; h = 6;
-      } else {
-        cx = 392 + (t - 2.9) * 280; cy = GY; face = 1; h = 6;
-      }
-      this.drawCatAt(g, cx, cy, face, Math.sin(time / 150) * 7, h, false, 0.18);
-      if (t > 2.2 && t < 3.4) {
-        this.player.x = Phaser.Math.Linear(72, 130, (t - 2.2) / 1.2);
-        this.facing = 1;
-      }
-      if (t >= 3.6) this.skipCutscene();
+      this.updateCinema(dt, time);
     } else if (this.cutscene === 'outro') {
       const t = this.cutT;
       if (this.catX !== null) {
@@ -2118,6 +2107,81 @@ class Level extends Phaser.Scene {
       }
       if (t >= 2.2) this.skipCutscene();
     }
+  }
+
+  updateCinema(dt, time) {
+    const t = this.cutT, g = this.cinG, c = this.cin; if (!g) return;
+    const W_ = 960, H_ = 540, GYc = 410, lx = 240, dx0 = 760, ease = function (u) { return u * u * (3 - 2 * u); };
+    g.clear();
+    // cielo, edificios con ventanas y calle mojada
+    for (let i = 0; i < 18; i++) { g.fillStyle(mixColor(0x0a1626, 0x25445f, i / 17), 1); g.fillRect(0, i * 24, W_, 25); }
+    for (let i = 0; i < 14; i++) {
+      const bx = i * 72 - 10, bh = 90 + ((i * 47) % 7) * 22;
+      g.fillStyle(0x0d1a27, 1); g.fillRect(bx, GYc - bh, 64, bh);
+      for (let w = 0; w < 6; w++) if ((i * 13 + w * 7) % 5 === 0) { g.fillStyle(0xffd98a, 0.18 + 0.08 * Math.sin(time / 700 + i + w)); g.fillRect(bx + 8 + (w % 3) * 18, GYc - bh + 14 + Math.floor(w / 3) * 26, 8, 10); }
+    }
+    g.fillStyle(0x13212d, 1); g.fillRect(0, GYc, W_, H_ - GYc); g.fillStyle(0x2a3f52, 1); g.fillRect(0, GYc, W_, 3);
+    g.fillStyle(0x1d3345, 0.35); for (let k = 0; k < 6; k++) g.fillRect(40 + k * 160, GYc + 30 + (k % 3) * 22, 90, 2);
+    // farol
+    const fl = (Math.sin(time / 90) * Math.sin(time / 37) > 0.93) ? 0.5 : 1;
+    g.fillStyle(0xffe9a8, 0.07 * fl); g.fillTriangle(lx, 150, lx - 150, GYc, lx + 150, GYc);
+    g.fillStyle(0xffe9a8, 0.1 * fl); g.fillTriangle(lx, 150, lx - 90, GYc, lx + 90, GYc);
+    g.fillStyle(0xffe9a8, 0.12 * fl); g.fillEllipse(lx, GYc + 8, 280, 24);
+    g.fillStyle(0x0b141c, 1); g.fillRect(lx - 4, 150, 8, GYc - 150); g.fillRect(lx - 18, 142, 36, 10);
+    g.fillStyle(0xfff2c4, 0.95 * fl); g.fillCircle(lx, 154, 5); g.fillStyle(0xffe9a8, 0.2 * fl); g.fillCircle(lx, 154, 16);
+    // alcantarilla: la rejilla cede en la ultima parte
+    const hole = Phaser.Math.Clamp((t - 10.2) / 1.0, 0, 1), hx = dx0 - 48 - hole * 44, hw = 96 + hole * 88, hh = 14 + hole * 30;
+    if (t > 4.2 && t < 8.6) { g.fillStyle(0x58b4e8, 0.1 + 0.06 * Math.sin(time / 120)); g.fillEllipse(dx0, GYc + 12, 150, 26); }
+    g.fillStyle(0x010305, 1); g.fillRoundedRect(hx, GYc + 6, hw, hh, 4);
+    if (t > 4.4 && t < 5.7 && Math.floor(t * 6) % 7 !== 0) { g.fillStyle(0xdfe8ee, 0.85); g.fillCircle(dx0 - 12, GYc + 13, 2.4); g.fillCircle(dx0 + 12, GYc + 13, 2.4); }   // nota: dos ojos en la oscuridad
+    if (hole < 0.15) { g.lineStyle(2, 0x5b6b78, 0.95); for (let bx = -40; bx <= 40; bx += 10) g.lineBetween(dx0 + bx, GYc + 6, dx0 + bx, GYc + 20); }
+    g.lineStyle(2, 0x2c3b47, 1); g.strokeRoundedRect(hx, GYc + 6, hw, hh, 4);
+    if (hole > 0 && hole < 1) { g.fillStyle(0x2c3b47, 1); for (let k = 0; k < 6; k++) g.fillRect(dx0 - 60 + k * 22 + Math.sin(k * 3) * 6, GYc + 2 - Math.abs(Math.sin(t * 9 + k)) * 12 * (1 - hole), 6, 4); }
+    // gato
+    const cc = this.cinCat; cc.clear();
+    let cx = 330, cy = GYc, sx = 1, sy = 1, h = 0, face = t < 4.2 ? -1 : 1, show = t < 9.2;
+    if (t >= 5.4 && t < 6.2) { h = -3 + Math.sin(time / 40) * 1.2; }
+    if (t >= 6.2 && t < 8.5) { const u = (t - 6.2) / 2.3; cx = 330 + (dx0 - 330) * u; cy = GYc - Math.abs(Math.sin(u * Math.PI * 7)) * 18; h = 6; }
+    if (t >= 8.5) { const q = Math.min(1, (t - 8.5) / 0.7); cx = dx0; cy = GYc + 8 * q; sy = 1 - 0.85 * q; sx = 1 + 0.4 * q; h = 6; }
+    const rim = this.cinCatRim; rim.clear();
+    if (show) {   // nota: borde claro para que la silueta del gato se lea sobre la noche
+      this.drawCatAt(rim, 0, 0, 1, Math.sin(time / 150) * 7, h, true, 0.01, 0x8fb0c8);
+      rim.setPosition(cx, cy).setScale(1.3 * 1.1 * sx * face, 1.3 * 1.1 * sy).setVisible(true);
+      this.drawCatAt(cc, 0, 0, 1, Math.sin(time / 150) * 7, h, false, 0.06, 0x0b121a);
+      cc.setPosition(cx, cy).setScale(1.3 * sx * face, 1.3 * sy).setVisible(true);
+    } else { cc.setVisible(false); rim.setVisible(false); }
+    // heroe
+    const K = this.heroK * 1.3, hero = this.cinHero; let name = (Math.floor(t / 0.9) % 2) ? 'idle1' : 'idle0', hxp = 250, hyp = GYc + 2, rot = 0, hv = t < 11.9;
+    if (t >= 6.5 && t < 8.9) { hxp = 250 + (t - 6.5) * 190; name = 'vr' + (Math.floor((t - 6.5) * 14) % RUN_FRAMES); }
+    else if (t >= 8.9) hxp = 250 + 2.4 * 190;
+    if (t >= 10.5) { const f = t - 10.5; hyp = GYc + 2 + 450 * f * f; rot = f * 3.2; name = 'jump2'; hxp += f * 40; }
+    const m = HERO_META[name]; hero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(K).setPosition(hxp, hyp).setAngle(rot * 57.3).setVisible(hv);
+    // lluvia por encima
+    g.lineStyle(1.2, 0xaed4ee, 0.32);
+    for (let i = 0; i < 110; i++) { const rx = ((i * 83) % 1000 + time * 0.12) % 1000 - 20, ry = ((i * 61) % 560 + time * 0.9) % 560 - 10; g.lineBetween(rx, ry, rx - 4, ry + 16); }
+    g.fillStyle(0xaed4ee, 0.22); for (let i = 0; i < 16; i++) { const k = ((time / 260 + i * 0.37) % 1); g.fillEllipse(((i * 151) % 900) + 30, GYc + 12 + (i % 5) * 20, 4 + k * 12, 1 + k * 2); }
+    // barras de cine
+    g.fillStyle(0x000000, 1); g.fillRect(0, 0, W_, 54); g.fillRect(0, H_ - 54, W_, 54);
+    // subtitulos y globos
+    const sub = function (a, b) { return t > a && t < b ? Math.min(1, (t - a) / 0.4, (b - t) / 0.4) : 0; };
+    let line = '', al = 0;
+    if (sub(0.9, 3.9) > 0) { line = 'A rainy night. At least my cat is with me.'; al = sub(0.9, 3.9); }
+    else if (sub(4.3, 6.3) > 0) { line = 'Then something stirred in the drain\u2026'; al = sub(4.3, 6.3); }
+    else if (sub(9.2, 10.3) > 0) { line = 'She went down there.'; al = sub(9.2, 10.3); }
+    this.cinText.setText(line).setAlpha(al);
+    const bub = sub(6.6, 7.8) > 0 ? 'Wait!' : (sub(10.2, 10.9) > 0 ? '!' : '');
+    this.cinBub.setText(bub).setAlpha(Math.max(sub(6.6, 7.8), sub(10.2, 10.9))).setPosition(hxp + 8, GYc - 118);
+    // sonidos y efectos en su momento
+    if (t > 5.4 && !c.meow) { c.meow = true; SFX.meow(); }
+    if (t > 4.4 && !c.clink) { c.clink = true; SFX.rattle(); }
+    if (t > 8.5 && !c.rattle) { c.rattle = true; SFX.rattle(); }
+    if (t > 9.1 && !c.slam) { c.slam = true; SFX.stroke(); }
+    if (t > 10.3 && !c.shake) { c.shake = true; SFX.slam(); this.cameras.main.shake(500, 0.006); rumble(200, 0.5); }
+    if (t > 11.9 && !c.splash) { c.splash = true; SFX.splash(); }
+    if (t >= 6.5 && t < 8.9 && time - c.run > 270) { c.run = time; SFX.step(true); }
+    this.cinFlash.setAlpha(t > 11.9 ? Math.max(0, 0.9 - (t - 11.9) * 2.4) : 0);
+    this.cinFade.setAlpha(t < 0.8 ? 1 - t / 0.8 : (t > 12.4 ? Math.min(1, (t - 12.4) / 0.8) : 0));
+    if (t >= 13.3) this.skipCutscene();
   }
 
   // nota: tiburon que persigue, nada pegado a la superficie, avisa (aleta + aro + ojo rojo) y embiste; el dash lo esquiva

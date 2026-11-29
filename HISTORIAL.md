@@ -164,3 +164,13 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
   2. **Seccion 3 (nueva):** mina en el piso, pilar de 1 para saltar una fosa de 3 y una plataforma de 3 pilares de 2 casillas. Hay que empujar la caja para subir y arriba esta la **segunda gema extra**.
 - Medidas: la caja mide 32 px y el salto 62 px, asi que caja + salto llega a 94 px y alcanza un pilar de 2 (80 px). El de 3 (120 px) se alcanza saltando desde el de 2 (+40 px).
 - Pendiente (mitad 2): 3 secciones mas antes del tiburon y arreglar el comportamiento del tiburon.
+
+## Cinematic intro and Level 3 second half (v3.0b)
+- **The intro is now a separate full-screen cinematic** (about 13 s) before the Tutorial, not an animation inside the level. Rainy street with a street lamp: the player and his cat, two eyes light up in a storm drain, the cat runs and squeezes through the grate, the player chases it and the street gives way under him. It has letterbox bars, subtitles, a "Wait!" bubble and sounds. It can be skipped with Space, E, the A button or the Skip button. The cat has a light rim so it can be seen at night. The code is `startIntro`, `updateCinema` and `endCinema` in `game.js`.
+- **Level 3 has 8 sections.** Three new ones were added between the old section 3 and the timed plug, all in the same water zone, so the plugs, the tube and the wall do not change:
+  4. Crab and two pits of 2 tiles with coins above them.
+  5. A crate that is pushed to a pillar of 2 and then a pillar of 3 with an extra gem, then a pit of 2 and a mine.
+  6. Single-tile pits to hop, a crab, a step of 1 and a mine.
+- The timed plug, the linked plugs, the shark dens and the paw prints moved 3 sections (`timedPlugs` s 6, `links` 6 and 7, `sharkDens` 7).
+- `drawCatAt` has an optional body color so the cinematic cat can have a rim.
+- The shark was not changed. It still needs a description of what fails.
