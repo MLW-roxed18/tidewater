@@ -145,3 +145,14 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 ## Pelicano y zona mas visibles (v2.4h)
 - Se quito el contorno azul del pelicano (v2.4g), se veia feo: vuelve a su dibujo oscuro de siempre.
 - En su lugar se aclaro la zona: la linterna (`lamp`) deja ver mas lejos (borde 0.34/0.6 -> 0.2/0.4, centro claro hasta 0.45) y la viñeta baja de 0.55 a 0.4. Si se ve poco o demasiado, ajusta esos numeros en `create`.
+
+## Nivel 2 mas largo: parkour con cajas y minas (v2.5)
+- El nivel 2 pasa de 3 a **5 secciones**. Se agregaron dos secciones nuevas de parkour y las 3 originales quedaron identicas (se comprobo comparando las filas):
+  1. **Seccion 1 (nueva, zona 1):** caja `K` junto a un pilar de 2 casillas. Se sube a la caja y de ahi al pilar, se salta la fosa, se salta una mina y hay un pilar bajo al final.
+  2. **Seccion 4 (nueva, zona 3, antes de la secuencia de tapones):** un cangrejo cerca de la bandera, caja + pilar de 2 para saltar la fosa, una isla con monedas y una mina, y otra fosa.
+  3. Las secciones originales pasan a ser la 2, 3 y 5. Se movieron los indices: `timedPlugs` a la seccion 1 (0-based) y `seqPlugs` a la 4.
+- **Nuevo en `level.js`:** fila `plat` (pilares de piedra de 1 a 3 casillas: `1` se salta, `2` necesita subirse a una caja) y `M` en la fila `obj` (mina marina de pinchos en el piso).
+- **Minas (`game.js`):** se uso la mina guardada (`drawMine`). No explota, solo pincha (muerte `mine_spikes`). Ahora `drawMine` acepta base y largo de cadena, y las del piso usan una cadena corta (`MINE_FLOOR_CHAIN`) con caja de dano de 28 px (`MINE_HIT`) para que se pueda saltar con margen.
+- **Cajas:** ya no atraviesan los pilares (`platRects` en `pushCrate`), asi la caja queda pegada al pilar y sirve de escalon.
+- **Arreglo interno:** 3 bucles recorrian `NSEC` (secciones) cuando eran por zona (`NZ = 3`): tintes de zona y tubos. Con mas de 3 secciones habrian fallado, ahora usan `NZ`.
+- Pendiente: los cangrejos solo patrullan (no persiguen) y el pelicano solo pica con agua alta, asi que "huir" es esquivarlos o saltarlos. Si se quiere persecucion hay que programarla.

@@ -23,6 +23,7 @@ const PW = 28, PH = 36;
 const SPIKE_H = 26;
 // nota: diseno de la mina guardado para otro lugar, drawMine(G, x, time) la dibuja y un hazard kind 'mine' la hace letal; apagada por ahora
 const MINE_R = 13, MINE_CHAIN = 16, MINE_UNDER_GATE = false;
+const MINE_FLOOR_CHAIN = 10, MINE_HIT = 14;   // nota: v2.5 minas del piso (fila obj, M): cadena corta para poder saltarlas, MINE_HIT = mitad del lado de su caja de dano
 const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
@@ -39,7 +40,7 @@ let DASH_ON = false, CHASE_ON = false;
 const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
 
 let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PIPES, GATES, SURGES;
-let CRATES, WGATES, LINKS, TIMED_PLUGS, SEQ_PLUGS, SHARK_DENS;
+let CRATES, WGATES, LINKS, TIMED_PLUGS, SEQ_PLUGS, SHARK_DENS, PLATS, MINES;
 function plugStartsOpen(p) { return !START_HIGH[p.z] && !PLUG_START_CLOSED.some(function (q) { return q.s === p.s && q.c === p.c; }); }
 
 // nota: variante del experimento con ?cues=inconsistent
@@ -229,6 +230,7 @@ function applyLevel(id) {
   PITS = LEVEL.pits; CEIL_SPIKES = LEVEL.ceil; CEIL_SOLIDS = LEVEL.ceil; ENEMIES = LEVEL.enemies;
   WALLS = LEVEL.walls; PLUG_START_CLOSED = LEVEL.plugsClosed; PLUGS = LEVEL.plugs; PIPES = LEVEL.pipes; GATES = LEVEL.gates; SURGES = LEVEL.surges;
   CRATES = LEVEL.crates || []; WGATES = LEVEL.wgates || []; LINKS = LEVEL.links || [];
+  PLATS = LEVEL.plats || []; MINES = LEVEL.mines || [];
   TIMED_PLUGS = LEVEL.timedPlugs || []; SEQ_PLUGS = LEVEL.seqPlugs || [];
   SHARK_DENS = (LEVEL.sharkDens && LEVEL.sharkDens.length) ? LEVEL.sharkDens : [SHARK_DEN];
   SHARK_ON = LEVEL.shark; DASH_ON = LEVEL.dash; CHASE_ON = LEVEL.chase;
@@ -349,7 +351,7 @@ const PADUI = {
 
 const LEVELS = [
   { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and follow the cat.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'Sluice gates, floating crates and plug sequences. Time every flood.', ready: true },
+  { id: 'level2', name: 'Level 2', desc: 'Crate parkour, sea mines, sluice gates and plug sequences. Time every flood.', ready: true },
   { id: 'level3', name: 'Level 3', desc: 'The deep hunt. Dash past the shark and bring the cat home.', ready: true }
 ];
 let CURRENT_LEVEL = LEVELS[0];
@@ -698,7 +700,7 @@ class Level extends Phaser.Scene {
     WALLS.forEach(function (wl) { drawSlime(slime, colx(wl.s, wl.c) - 6, GY, T + 12, rnd); });
     PITS.forEach(function (p) { drawSlime(slime, colx(p.s, p.a) - 22, GY, 22, rnd); drawSlime(slime, colx(p.s, p.b) + T, GY, 22, rnd); });
     const tints = [[0x0b0f12, 0.28, null], [0x0f2a1c, 0.16, null], [0x58b4e8, 0.07, 'add']];
-    for (let s = 0; s < NSEC; s++) {
+    for (let s = 0; s < NZ; s++) {
       const r = this.add.rectangle(ZB[s], 0, ZB[s + 1] - ZB[s], H, tints[s][0], tints[s][1]).setOrigin(0).setDepth(1.3);
       if (tints[s][2]) r.setBlendMode(Phaser.BlendModes.ADD);
     }
@@ -830,6 +832,26 @@ class Level extends Phaser.Scene {
       this.hazards.push({ r: new Phaser.Geom.Rectangle(x + 4, yb, w - 8, SPIKE_H), kind: 'ceil' });
       const near = SURGES.some(function (v) { return v.s === c.s && Math.abs(v.c - (c.a + c.b) / 2) <= 5; });   // nota: picos que avisan con la oleada
       this.ceilObjs.push({ x: x, w: w, yb: yb, z: zoneOf(x + w / 2), st: st, warned: false, surge: near });
+    }, this);
+
+    // nota: v2.5 pilares de piedra (fila plat) para el parkour con cajas, y minas marinas de pinchos en el piso (M)
+    this.platRects = [];
+    PLATS.forEach(function (pl) {
+      const x = colx(pl.s, pl.c), h = pl.h * T, y = GY - h;
+      addSolid(this, x, y, T, h, 0x3d4a57, 2.5);
+      this.platRects.push({ x: x, y: y, w: T, h: h });
+      const pg = this.add.graphics().setDepth(2.6);
+      pg.fillStyle(0x4f5f6d, 1); pg.fillRect(x + 2, y + 6, T - 4, h - 6);
+      pg.lineStyle(1, 0x2a3641, 0.95);
+      for (let yy = y + T; yy < GY; yy += T) pg.lineBetween(x, yy, x + T, yy);
+      pg.lineBetween(x + T / 2, y + 6, x + T / 2, y + Math.min(T, h));
+      pg.fillStyle(0x84a98c, 1); pg.fillRect(x, y, T, 6); pg.fillStyle(0xcdeac0, 1); pg.fillRect(x, y, T, 2);
+      pg.lineStyle(2, 0x1c2835, 0.9); pg.strokeRect(x, y, T, h);
+    }, this);
+    this.mines = MINES.map(function (m) {
+      const mx = colx(m.s, m.c) + T / 2, cy = GY - MINE_FLOOR_CHAIN - MINE_R;
+      this.hazards.push({ r: new Phaser.Geom.Rectangle(mx - MINE_HIT, cy - MINE_HIT, MINE_HIT * 2, MINE_HIT * 2), kind: 'mine' });
+      return { x: mx };
     }, this);
 
     // nota: trampas del nivel 2, la reja cae y la oleada se carga antes de salir
@@ -1164,7 +1186,7 @@ class Level extends Phaser.Scene {
       }
     }, this);
     this.flowG.clear();
-    for (let s = 0; s < NSEC; s++) {
+    for (let s = 0; s < NZ; s++) {
       const fx = this.pipeX[s], top = 76, bot = this.surfAt(this.pipeX[s]) + 2, len = bot - top;
       const px = this.pipeL[s], L1 = 49, L2 = 76, L3 = 24, tot = L1 + L2 + L3;
       this.flowG.fillStyle(0xdff1ff, 0.75);
@@ -1188,7 +1210,7 @@ class Level extends Phaser.Scene {
     }
     if (time - this.lastSplash > 70) {
       this.lastSplash = time;
-      for (let s = 0; s < NSEC; s++) {
+      for (let s = 0; s < NZ; s++) {
         const filling = !this.zOpen[s] && this.lvlAt(this.pipeX[s]) < 0.999;
         if (filling || Math.random() < 0.5) this.burst(this.pipeX[s] + (Math.random() - 0.5) * (filling ? 22 : 14), this.surfAt(this.pipeX[s]), 0xdff1ff, filling ? 3 : 2, filling ? 60 : 46, filling ? -34 : -26);
       }
@@ -1950,6 +1972,7 @@ class Level extends Phaser.Scene {
       if (nx - hw < 0 || nx + hw > LW) return true;
       if (WALLS.some(function (wl) { const wx = colx(wl.s, wl.c); return nx + hw > wx && nx - hw < wx + T; })) return true;
       if (scene.wgates.some(function (wg) { return wg.open < 0.85 && nx + hw > wg.x && nx - hw < wg.x + T; })) return true;
+      if (scene.platRects.some(function (pl) { return nx + hw > pl.x && nx - hw < pl.x + pl.w && r.y + cr.h / 2 > pl.y + 2; })) return true;   // nota: no pasa por dentro de un pilar
       if (!floating && pitAt(nx)) return true;
       return false;
     };
@@ -2218,12 +2241,13 @@ class Level extends Phaser.Scene {
   }
 
   // nota: mina con pinchos colgada de una cadena anclada al piso, se mece un poco (guardada, apagada con MINE_UNDER_GATE)
-  drawMine(G, mx, time) {
-    const sway = Math.sin(time / 520) * 1.5, cx = mx + sway, cy = GY - MINE_CHAIN - MINE_R;
-    G.fillStyle(0x040b10, 1); G.fillRect(mx - 9, GY - 3, 18, 3);
-    G.fillStyle(0x56626e, 1); G.fillRect(mx - 6, GY - 6, 12, 3);
+  drawMine(G, mx, time, by, chain) {
+    if (by === undefined) by = GY; if (chain === undefined) chain = MINE_CHAIN;
+    const sway = Math.sin(time / 520) * 1.5, cx = mx + sway, cy = by - chain - MINE_R;
+    G.fillStyle(0x040b10, 1); G.fillRect(mx - 9, by - 3, 18, 3);
+    G.fillStyle(0x56626e, 1); G.fillRect(mx - 6, by - 6, 12, 3);
     G.lineStyle(2, 0x7a8791, 1);
-    for (let i = 0; i < 3; i++) { const ly = GY - 8 - i * 4.5; G.strokeEllipse(mx + sway * (i / 3), ly, i % 2 ? 3 : 6, 5); }
+    for (let i = 0; i < 3; i++) { const ly = by - 8 - i * 4.5; G.strokeEllipse(mx + sway * (i / 3), ly, i % 2 ? 3 : 6, 5); }
     G.fillStyle(0xe63946, 1);
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4 + Math.PI / 8, nx = Math.cos(a), ny = Math.sin(a), px = -ny, py = nx;
@@ -2238,6 +2262,7 @@ class Level extends Phaser.Scene {
   // nota: dibuja las placas, la reja y la boca de la oleada, todo en rojo o azul como el resto de las pistas
   drawTraps(time) {
     const G = this.trapG; if (!G) return; G.clear();
+    this.mines.forEach(function (m) { this.drawMine(G, m.x, time, GY, MINE_FLOOR_CHAIN); }, this);
     this.gates.forEach(function (g) {
       const pressed = g.st !== 'up' || !g.armed;
       g.press = (g.press || 0) + ((pressed ? 1 : 0) - (g.press || 0)) * 0.25;

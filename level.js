@@ -1,13 +1,15 @@
 'use strict';
 // nota: mapas de los niveles, editas las filas, guardas y recargas la pagina sin tocar game.js
-// son 3 secciones de 18 columnas y la barra | solo separa secciones
+// las secciones son de 18 columnas (el nivel 2 tiene 5) y la barra | solo separa secciones
 // cada nivel necesita exactamente 2 paredes (W), 3 tubos (T, uno por zona), 1 gema (G) y 1 meta (X)
 // techo: v = picos del techo, T = tubo
 // aire: o = moneda arriba con agua alta, c = moneda en el piso
 // enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
 // trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
-// objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta)
+// objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta),
+//   M = mina marina de pinchos en el piso (no explota, solo pincha: hay que saltarla)
+// pilares (fila plat, opcional): 1 o 2 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K)
 // historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true }
 //   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta
 // opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
@@ -34,19 +36,21 @@ const LEVEL_DEFS = {
   },
   // nota: nivel 2 redisenado: cada seccion es unica (caja flotante + reja + tapon con tiempo, compuerta por nivel de agua + gema, secuencia de tapones + oleada)
   level2: {
-    story: { prints: [[0, 2, 18], [1, 2, 18], [2, 2, 18]] },
+    story: { prints: [[0, 2, 18], [1, 2, 18], [2, 2, 18], [3, 2, 18], [4, 2, 18]] },
     startHigh: [false, true, false],
     shark: false,
-    timedPlugs: [{ s: 0, c: 3, dur: 13 }],
-    seqPlugs: [[2, 3], [2, 9], [2, 14]],
+    timedPlugs: [{ s: 1, c: 3, dur: 13 }],
+    seqPlugs: [[4, 3], [4, 9], [4, 14]],
+    // nota: v2.5 el nivel es mas largo: seccion 1 y 4 son de parkour con cajas (para subir a los pilares) y minas, la 4 ademas tiene un cangrejo
     map: {
-      //        123456789012345678 123456789012345678 123456789012345678
-      ceil:   '.T................|.T................|.......T..vv......',
-      air:    '.......oooo.......|....ooooo.........|.............ooo..',
-      enemy:  '..................|.........BBBB.....|....CCCC..........',
-      trap:   '....r...R.........|..................|..........sS......',
-      obj:    '.........K........|...........D......|..................',
-      ground: 'F#P#######^^^###W#|Fp##^^G^^######W##|F#P#####P####P^^#X'
+      //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
+      ceil:   '..................|.T................|.T................|..................|.......T..vv......',
+      air:    '..........cc......|.......oooo.......|....ooooo.........|..........cc......|.............ooo..',
+      enemy:  '..................|..................|.........BBBB.....|..CCC.............|....CCCC..........',
+      trap:   '..................|....r...R.........|..................|..................|..........sS......',
+      obj:    '.....K.......M....|.........K........|...........D......|......K.....M.....|..................',
+      plat:   '......22........1.|..................|..................|.......2..........|..................',
+      ground: 'F#######^^########|F#P#######^^^###W#|Fp##^^G^^######W##|F#######^^####^^##|F#P#####P####P^^#X'
     }
   },
   // nota: nivel 3 redisenado: enseña dash en zona 1, tapon con tiempo + gema en zona 2, y en zona 3 tapones enlazados + 2 cuevas de tiburon + caja + cierre del gato
@@ -80,7 +84,7 @@ function buildLevel(def) {
   });
 
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
-              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], crates: [], wgates: [],
+              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], crates: [], wgates: [], plats: [], mines: [],
               links: def.links || [], timedPlugs: def.timedPlugs || [], seqPlugs: def.seqPlugs || [],
               sharkDens: (def.sharkDens || []).map(function (d) { return { s: d[0], c: d[1] }; }),
               story: { intro: false, poster: null, prints: [], cat: false } };
@@ -136,6 +140,16 @@ function buildLevel(def) {
         const ch = rows.obj.charAt(s * COLS + c - 1);
         if (ch === 'K') L.crates.push({ s: s, c: c });
         if (ch === 'D') L.wgates.push({ s: s, c: c });
+        if (ch === 'M') L.mines.push({ s: s, c: c });
+      }
+    }
+  }
+  // nota: pilares de piedra (fila plat), el numero es el alto en casillas
+  if (rows.plat) {
+    for (let s = 0; s < SECTIONS; s++) {
+      for (let c = 1; c <= COLS; c++) {
+        const ch = rows.plat.charAt(s * COLS + c - 1);
+        if (ch >= '1' && ch <= '3') L.plats.push({ s: s, c: c, h: +ch });
       }
     }
   }
