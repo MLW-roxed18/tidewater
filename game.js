@@ -749,7 +749,8 @@ class Level extends Phaser.Scene {
     this.dead = false; this.done = false; this.checkpoint = 0;
     this.hp = HP_MAX; this.hurtUntil = 0; this.knockUntil = 0; this.knockV = 0;
     this.coyote = 0; this.buffer = 0; this.lastPull = 0;
-    this.W = makeWater(LW, LOW_H, HIGH_H, WALLS.map(function (wl) { return [colx(wl.s, wl.c), colx(wl.s, wl.c) + T]; }));
+    // nota: las paredes y los pilares cortan el agua: el agua llega hasta el pilar y no lo pasa, asi no sube al jugador por encima de el
+    this.W = makeWater(LW, LOW_H, HIGH_H, WALLS.concat(PLATS).map(function (wl) { return [colx(wl.s, wl.c), colx(wl.s, wl.c) + T]; }));
     for (let z = 0; z < NZ; z++) this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0);
     this.zOpen = [0, 0, 0];
     this.hazards = []; this.coinObjs = []; this.plugObjs = []; this.ceilObjs = []; this.wasFloat = false; this.lastAmb = 0;
