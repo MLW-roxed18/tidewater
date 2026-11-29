@@ -156,3 +156,11 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Cajas:** ya no atraviesan los pilares (`platRects` en `pushCrate`), asi la caja queda pegada al pilar y sirve de escalon.
 - **Arreglo interno:** 3 bucles recorrian `NSEC` (secciones) cuando eran por zona (`NZ = 3`): tintes de zona y tubos. Con mas de 3 secciones habrian fallado, ahora usan `NZ`.
 - Pendiente: los cangrejos solo patrullan (no persiguen) y el pelicano solo pica con agua alta, asi que "huir" es esquivarlos o saltarlos. Si se quiere persecucion hay que programarla.
+
+## Nivel 3 mas largo, mitad 1: parkour con cajas y gemas extra (v3.0a)
+- **Gemas extra (`g` en la fila `air`):** nueva letra para poner una gema bonus (verde, con balanceo) encima del pilar de su misma columna de la fila `plat`. No hace falta para ganar. Se cuentan en `bonusGot` y la pantalla final las muestra junto a la gema (`bonus n/m`). Cada una manda el evento `gem` con `bonus: true`.
+- **Nivel 3 pasa de 3 a 5 secciones** (la mitad 2 lo llevara a 8). Las 3 originales quedaron identicas, solo cambiaron de indice (el tapon con tiempo ahora esta en la seccion 3, el enlace de tapones y las cuevas del tiburon en la 4, base 0). Orden: 1 dash, **2 y 3 nuevas**, 4 tapon con tiempo + gema, 5 tiburon y gato.
+  1. **Seccion 2 (nueva):** caja `K` + escalera de pilares de 2 y 3 casillas. Se empuja la caja al pilar, se sube a ella, al pilar de 2 y de ahi al de 3, donde esta la **gema extra**. Luego una fosa de 2.
+  2. **Seccion 3 (nueva):** mina en el piso, pilar de 1 para saltar una fosa de 3 y una plataforma de 3 pilares de 2 casillas. Hay que empujar la caja para subir y arriba esta la **segunda gema extra**.
+- Medidas: la caja mide 32 px y el salto 62 px, asi que caja + salto llega a 94 px y alcanza un pilar de 2 (80 px). El de 3 (120 px) se alcanza saltando desde el de 2 (+40 px).
+- Pendiente (mitad 2): 3 secciones mas antes del tiburon y arreglar el comportamiento del tiburon.

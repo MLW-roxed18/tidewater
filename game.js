@@ -419,7 +419,7 @@ function fillEndStats(stats) {
   let html = '<div class="tiles">' +
     tile(isNew && best !== undefined && best !== null ? 'new' : '', 'Time', '<span data-count="' + stats.ms + '" data-kind="time">' + fmtClock(stats.ms) + '</span>', best === undefined || best === null ? 'First clear' : isNew ? 'New best!' : tie ? 'Same as best' : 'Best ' + fmtClock(best * 1000)) +
     tile('', 'Failed attempts', '<span data-count="' + stats.deaths + '" data-kind="int">' + stats.deaths + '</span>', stats.deaths === 0 ? 'Clean run' : '') +
-    tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', stats.gem ? 'Found (' + gemsDone + '/' + LEVELS.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + LEVELS.length + ' in all levels)') +
+    tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', (stats.gem ? 'Found (' + gemsDone + '/' + LEVELS.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + LEVELS.length + ' in all levels)') + (stats.bonusTotal ? ' \u00B7 bonus ' + stats.bonus + '/' + stats.bonusTotal : '')) +
     tile('', 'Coins', stats.coins + '/' + stats.coinTotal, stats.coins === stats.coinTotal ? 'All of them' : '') + '</div>';
   if (lastLevel && LEVELS.every(function (l) { return prog[l.id] && prog[l.id].done; })) {
     let t = 0, d = 0; LEVELS.forEach(function (l) { t += prog[l.id].best || 0; d += prog[l.id].deaths || 0; });
@@ -939,6 +939,13 @@ class Level extends Phaser.Scene {
     LEVEL.coins.forEach(function (k) { addCoin(this, k.s, k.c, k.low ? GY - 14 : GY - HIGH_H - 20); }, this);
     this.gemObj = this.add.rectangle(colx(LEVEL.gem.s, LEVEL.gem.c) + T / 2, GY - 18, 16, 16, 0x9b5de5).setAngle(45)
       .setStrokeStyle(2, 0xd9b8ff).setDepth(3);
+    // nota: gemas extra (letra g en la fila air), verdes para distinguirlas de la gema principal
+    this.bonusObjs = (LEVEL.bonusGems || []).map(function (bg) {
+      const o = this.add.rectangle(colx(bg.s, bg.c) + T / 2, GY - bg.h * T - 20, 14, 14, 0x3ddc97).setAngle(45).setStrokeStyle(2, 0xbaffe3).setDepth(3);
+      this.tweens.add({ targets: o, y: o.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      return { o: o, got: false };
+    }, this);
+    this.bonusGot = 0;
 
     this.flagG = this.add.graphics().setDepth(3);
     this.flagX = LEVEL.flags.map(function (f) { return colx(f.s, f.c) + 8; });
@@ -1511,6 +1518,13 @@ class Level extends Phaser.Scene {
         this.tweens.add({ targets: c, y: c.y - 26, scale: 1.6, alpha: 0, duration: 280, ease: 'Back.out', onComplete: function () { c.destroy(); } });
       }
     }
+    this.bonusObjs.forEach(function (bg) {
+      if (bg.got || Phaser.Math.Distance.Between(this.player.x, this.player.y, bg.o.x, bg.o.y) >= 28) return;
+      bg.got = true; this.bonusGot++; SFX.gem(); log('gem', { bonus: true });
+      const gm = bg.o; this.tweens.killTweensOf(gm);
+      this.burst(gm.x, gm.y, 0xbaffe3, 12, 64, -32);
+      this.tweens.add({ targets: gm, y: gm.y - 30, scale: 1.8, angle: 225, alpha: 0, duration: 380, ease: 'Quad.out', onComplete: function () { gm.destroy(); } });
+    }, this);
     if (!this.gem && Phaser.Math.Distance.Between(this.player.x, this.player.y, this.gemObj.x, this.gemObj.y) < 28) {
       this.gem = true; SFX.gem(); log('gem', {});
       const gm = this.gemObj;
@@ -2419,7 +2433,7 @@ class Level extends Phaser.Scene {
   }
 
   openEndScreen() {
-    const stats = { time: Math.round(this.finalMs / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount };
+    const stats = { time: Math.round(this.finalMs / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount, bonus: this.bonusGot, bonusTotal: this.bonusObjs.length };
     const old = loadProgress()[CURRENT_LEVEL.id], prevBest = old && old.best !== undefined ? old.best : null;   // nota: el record anterior, antes de guardar
     SFX.win(); log('goal', stats); saveProgress(CURRENT_LEVEL.id, stats); document.body.classList.remove('lowhp');
     showEnd(Object.assign({ ms: this.finalMs, prevBest: prevBest, coinTotal: LEVEL.coins.length }, stats), function () { window.__skipIntroOnce = true; this.scene.restart(); }.bind(this));

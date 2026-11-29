@@ -9,6 +9,7 @@
 // s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
 // objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta),
 //   M = mina marina de pinchos en el piso (no explota, solo pincha: hay que saltarla)
+// gema extra (fila air): g = gema bonus, se pone encima del pilar (fila plat) de su misma columna; no hace falta para ganar
 // pilares (fila plat, opcional): 1 o 2 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K)
 // historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true }
 //   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta
@@ -53,21 +54,23 @@ const LEVEL_DEFS = {
       ground: 'F#######^^########|F#P#######^^^###W#|Fp##^^G^^######W##|F#######^^####^^##|F#P#####P####P^^#X'
     }
   },
-  // nota: nivel 3 redisenado: enseña dash en zona 1, tapon con tiempo + gema en zona 2, y en zona 3 tapones enlazados + 2 cuevas de tiburon + caja + cierre del gato
+  // nota: nivel 3 v3.0 mitad 1: dash en zona 1, parkour con cajas y pilares con gemas extra (secciones 2 y 3), tapon con tiempo + gema, y el cierre con tiburon y gato
+  // las secciones son: 1 dash, 2 y 3 parkour nuevo, 4 tapon con tiempo, 5 tiburon (la mitad 2 mete 3 secciones mas antes del tiburon)
   level3: {
-    story: { prints: [[0, 3, 17], [1, 2, 16], [2, 2, 17]], cat: true },
+    story: { prints: [[0, 3, 17], [1, 2, 12], [2, 2, 18], [3, 2, 16], [4, 2, 17]], cat: true },
     startHigh: [true, false, false],
     shark: true, chase: true, dash: true,
-    timedPlugs: [{ s: 1, c: 3, dur: 12 }],
-    links: [[1, 15, 2, 3]],
-    sharkDens: [[2, 5], [2, 11]],
+    timedPlugs: [{ s: 3, c: 3, dur: 12 }],
+    links: [[3, 15, 4, 3]],
+    sharkDens: [[4, 5], [4, 11]],
     map: {
-      //        123456789012345678 123456789012345678 123456789012345678
-      ceil:   'T.................|.T................|........T.........',
-      air:    '....ooo...ooo.....|...........ooo....|.....ooo..ooo.....',
-      enemy:  '......BBBB........|............CCC...|..................',
-      obj:    '..........K.......|..........D.......|.........K.....D..',
-      ground: 'F###^^^#####^^p#W#|F#P##^^G^^####p#W#|F#P##^^^###^^^###X'
+      //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
+      ceil:   'T.................|..................|..................|.T................|........T.........',
+      air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|...........ooo....|.....ooo..ooo.....',
+      enemy:  '......BBBB........|..................|..................|............CCC...|..................',
+      obj:    '..........K.......|....K.............|....M.......K.....|..........D.......|.........K.....D..',
+      plat:   '..................|.......23.........|.......1......222.|..................|..................',
+      ground: 'F###^^^#####^^p#W#|F###########^^####|F#######^^^#######|F#P##^^G^^####p#W#|F#P##^^^###^^^###X'
     }
   }
 };
@@ -84,7 +87,7 @@ function buildLevel(def) {
   });
 
   const L = { sections: SECTIONS, secCols: COLS, pits: [], walls: [], plugs: [], plugsClosed: [], ceil: [], pipes: [],
-              coins: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], crates: [], wgates: [], plats: [], mines: [],
+              coins: [], bonusGems: [], enemies: [], flags: [], goal: null, gem: null, gates: [], surges: [], crates: [], wgates: [], plats: [], mines: [],
               links: def.links || [], timedPlugs: def.timedPlugs || [], seqPlugs: def.seqPlugs || [],
               sharkDens: (def.sharkDens || []).map(function (d) { return { s: d[0], c: d[1] }; }),
               story: { intro: false, poster: null, prints: [], cat: false } };
@@ -115,6 +118,7 @@ function buildLevel(def) {
       if (t === 'T') L.pipes.push({ s: s, c: c });
       if (a === 'o') L.coins.push({ s: s, c: c, low: false });
       if (a === 'c') L.coins.push({ s: s, c: c, low: true });
+      if (a === 'g') { const ph = rows.plat ? rows.plat.charAt(i) : '.'; L.bonusGems.push({ s: s, c: c, h: (ph >= '1' && ph <= '3') ? +ph : 0 }); }
     }
   }
   // nota: trampas, cada reja o boca busca la placa mas cercana de su misma seccion
