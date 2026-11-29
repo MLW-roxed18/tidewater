@@ -195,3 +195,6 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Letra `m` (fila `air`):** moneda a la altura de un salto normal (`GY - 80`), para zonas secas. No hace falta agua ni pilar.
 - Las 2 monedas de la seccion 5 ya se alcanzaban saltando desde el pilar de 3, no se tocaron.
 - **Animacion de las cajas (`game.js`, `updateObjects` y `pushCrate`):** al empujarlas se inclinan hacia donde van (`lean`), tiemblan un poco y dan saltitos, y sueltan polvo cada 110 ms. Al soltarlas vuelven a enderezarse.
+
+## Cangrejo lejos de la bandera (v3.0g)
+- Nivel 2, seccion 4: al reaparecer en la bandera el cangrejo quedaba casi encima y podia matar al jugador. La bandera no se puede mover mas atras (siempre es la columna 1 de su seccion), asi que se corrio todo lo demas una casilla a la derecha: cangrejo en las columnas 4 a 5, caja en la 6, pilares 2-3-4 en las columnas 7 a 9, fosa en las 10 y 11. La isla final queda de 3 casillas (mina en la 13, monedas en la 12 y la 14).
