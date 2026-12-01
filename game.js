@@ -35,7 +35,7 @@ const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GA
 // nota: dash bajo el agua (solo en niveles con dash: true) y tiburon que persigue, tiempos en segundos
 const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // nota: velocidad, duracion, recarga y gracia despues de terminar
 const CHASE_V = 100, CHASE_FAST = 135, TELE_T = 0.8, BITE_T = 0.30, BITE_V = 480, TELE_RANGE = 170, CHASE_REST = 2.2;   // nota: tiburon mas lento, avisa mas tiempo y descansa mas entre mordidas
-const SHARK_FIRST_CD = 3.5, SHARK_RETURN_CD = 4;   // nota: segundos nadando en su zona antes de que salga del hueco
+const SHARK_FIRST_CD = 1.5, SHARK_RETURN_CD = 2.5;   // nota: segundos nadando en su zona antes de que salga del hueco
 const DASH_KEYS = { dx: 'X', dz: 'Z', dk: 'K', dl: 'L', dc: 'C', dsh: 'SHIFT' };   // nota: shift se atora con otras teclas en muchos teclados, por eso hay varias
 let DASH_ON = false, CHASE_ON = false;
 const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
@@ -1050,7 +1050,7 @@ class Level extends Phaser.Scene {
       }
       if (p.open) { zOpen[p.z]++; sinks.push({ x: p.cx, q: WATER.QOUT }); }
     }, this);
-    for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN });
+    for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN * ((this.sharkDens || []).some(function (dn) { return zoneOf(dn) === z; }) ? 2 : 1) });   // nota: zona del tiburon larga, el doble de caudal
     this.surges.forEach(function (v) { if (v.st === 'erupt') srcs.push({ x: v.x, q: SURGE_Q }); });   // nota: la oleada echa agua por la boca
     this.zOpen = zOpen;
     W.step(dt, srcs, sinks);
@@ -1882,7 +1882,7 @@ class Level extends Phaser.Scene {
     this.sharkMaxX = towers.length ? Math.min.apply(null, towers) - 60 : Infinity;
     // nota: cosas que se pueden trepar nadando con agua alta: las 2 paredes y la torre final
     this.climbs = WALLS.map(function (wl) { return { wx: colx(wl.s, wl.c), top: GY - WALL_H }; }).concat(PLATS.filter(function (pl) { return pl.h >= 4 && zoneOf(colx(pl.s, pl.c)) === NZ - 1; }).map(function (pl) { return { wx: colx(pl.s, pl.c), top: GY - pl.h * T }; }));
-    if (this.catAfterDoor && LEVEL.shark) this.add.text(colx(LEVEL.goal.s - 1, 1), GY - 200, 'Stand on a crate to hide from the shark', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#cfe8ff' }).setAlpha(0.75).setDepth(5);
+    if (this.catAfterDoor && LEVEL.shark) this.add.text(colx(Math.min.apply(null, LEVEL.sharkDens.map(function (dn) { return dn.s; })), 1), GY - 200, 'Stand on a crate to hide from the shark', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#cfe8ff' }).setAlpha(0.75).setDepth(5);
     this.catJumpY = 0; this.catFaceOverride = null;
     st.prints.forEach(function (p, i) {
       const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 7 : -7), y = GY + 9 + (i % 2 ? 4 : -2);
@@ -2415,24 +2415,35 @@ class Level extends Phaser.Scene {
       G.lineStyle(2.5, 0xff5a5a, 0.75); G.lineBetween(x + d * 28, sf - 2, x + d * (44 + k * 46), sf - 2);
       G.fillStyle(0xff5a5a, 0.85); G.fillTriangle(x + d * (44 + k * 46), sf - 6, x + d * (44 + k * 46), sf + 2, x + d * (54 + k * 46), sf - 2);
     }
-    G.fillStyle(0x070b10, a);
-    G.fillEllipse(x, y, 64, 22); G.fillTriangle(x - d * 28, y, x - d * 48, y - 14, x - d * 48, y + 14);
-    G.fillTriangle(x - d * 6, y - 8, x + d * 10, y - 8, x - d * 2, y - (S.st === 'chase' || tele ? 28 : 22));
-    G.fillTriangle(x + d * 4, y + 8, x + d * 16, y + 8, x + d * 4, y + 20);
-    if ((S.st === 'chase' || tele) && dep < 0.6 && S.fph !== 'go') { G.fillStyle(0x070b10, S.a); G.fillTriangle(x - d * 6, sf + 2, x + d * 10, sf + 2, x - d * 2, sf - 18); }
+    // nota: tiburon mas llamativo: cuerpo azul acero con panza clara, aleta dorsal grande con borde claro, branquias, ojo, aura roja y estela de espuma en la superficie
+    const hunting = S.st === 'chase' || tele, bodyC = tele ? 0x8a3f4b : 0x4d6b82, finC = tele ? 0x5e2631 : 0x34495b;
+    G.fillStyle(0xff3b3b, (hunting ? 0.1 : 0.05) * S.a); G.fillEllipse(x, y, 140, 54);
+    G.fillStyle(finC, a);
+    G.fillTriangle(x - d * 34, y, x - d * 66, y - 22, x - d * 58, y); G.fillTriangle(x - d * 34, y, x - d * 66, y + 22, x - d * 58, y);
+    G.fillTriangle(x - d * 8, y - 10, x + d * 14, y - 10, x - d * 4, y - (hunting ? 38 : 30));
+    G.fillTriangle(x + d * 6, y + 9, x + d * 24, y + 9, x + d * 4, y + 26);
+    G.fillStyle(bodyC, a); G.fillEllipse(x, y, 88, 30);
+    G.fillStyle(0xdce6ec, 0.95 * a); G.fillEllipse(x + d * 4, y + 7, 72, 13);
+    G.lineStyle(1.5, 0x1b2a36, a); for (let gI = 0; gI < 3; gI++) G.lineBetween(x + d * (8 + gI * 5), y - 7, x + d * (6 + gI * 5), y + 3);
+    G.lineStyle(1.5, 0x10202c, a); G.lineBetween(x + d * 44, y + 3, x + d * 24, y + 7);
+    if (hunting && dep < 0.6 && S.fph !== 'go') {   // nota: la aleta sale del agua con estela de espuma
+      G.fillStyle(finC, S.a); G.fillTriangle(x - d * 8, sf + 2, x + d * 14, sf + 2, x - d * 2, sf - 28);
+      G.lineStyle(2, 0xdff1ff, 0.85 * S.a); G.lineBetween(x - d * 2, sf - 28, x + d * 14, sf + 2);
+      G.lineStyle(2, 0xffffff, 0.5 * S.a); G.strokeEllipse(x - d * 28, sf + 1, 48, 6); G.lineStyle(2, 0xffffff, 0.28 * S.a); G.strokeEllipse(x - d * 56, sf + 1, 84, 8);
+    }
     if (S.st === 'chase' && dep < 0.5 && S.restMax) {   // nota: circulo sobre el tiburon que se llena mientras recarga; lleno y rojo = va a atacar
-      const prog = Phaser.Math.Clamp(1 - S.rest / S.restMax, 0, 1), cx = x, cy = sf - 36, rr = 10;
+      const prog = Phaser.Math.Clamp(1 - S.rest / S.restMax, 0, 1), cx = x, cy = sf - 48, rr = 10;
       const col = prog < 0.5 ? 0xdfe8ee : (prog < 0.85 ? 0xffb347 : 0xff5a5a);
       G.fillStyle(0x070b10, 0.45); G.fillCircle(cx, cy, rr + 2);
       G.lineStyle(2, 0xffffff, 0.3); G.strokeCircle(cx, cy, rr);
       G.lineStyle(3, col, 0.95); G.beginPath(); G.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog, false); G.strokePath();
       if (prog >= 1) { G.fillStyle(0xff5a5a, 0.55 + 0.35 * Math.sin(time / 60)); G.fillCircle(cx, cy, rr - 3); }
     }
-    G.fillStyle(tele ? 0xff5a5a : 0xdfe8ee, S.a); G.fillCircle(x + d * 18, y - 3, tele ? 3 : 2);
-    if (bite) { G.fillStyle(0xdfe8ee, 1); for (let t = 0; t < 4; t++) G.fillTriangle(x + d * (14 + t * 4), y + 5, x + d * (17 + t * 4), y + 5, x + d * (15.5 + t * 4), y + 11); }
+    G.fillStyle(0xffffff, S.a); G.fillCircle(x + d * 28, y - 5, 4); G.fillStyle(tele || bite ? 0xff2b2b : 0x111111, S.a); G.fillCircle(x + d * 29, y - 5, tele || bite ? 2.8 : 2.1);
+    if (bite) { G.fillStyle(0xffffff, 1); for (let t = 0; t < 5; t++) { G.fillTriangle(x + d * (24 + t * 4.5), y + 5, x + d * (28 + t * 4.5), y + 5, x + d * (26 + t * 4.5), y + 13); G.fillTriangle(x + d * (24 + t * 4.5), y + 1, x + d * (28 + t * 4.5), y + 1, x + d * (26 + t * 4.5), y - 6); } }
     // nota: el tiburon hace dano al tocar al nadador (mordida, aviso o persecucion), usando la caja de dano que sigue al dibujo; antes solo mordia en 'bite' y el resto del tiempo lo atravesaba
     if (this.floatingNow && pz === S.z && S.st !== 'fade' && dep < 0.3) {
-      const hitS = hit(x + d * 8, sf + 10, 80, 36);
+      const hitS = hit(x + d * 6, sf + 10, 92, 40);
       if (hitS) {
         if (this.dashT > 0 || time < this.dashSafe) {
           if (bite && !S.dodged) { S.dodged = true; this.burst(this.player.x, sf, 0xffffff, 8, 70, -30); log('shark_dodge', { section: sec + 1 }); }
