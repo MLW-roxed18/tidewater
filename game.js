@@ -2109,11 +2109,118 @@ class Level extends Phaser.Scene {
       this.player.body.reset(this.flagX[0] + 40 - PW / 2, GY - PH - 2);
       showLevelTitle(CURRENT_LEVEL.name, CURRENT_LEVEL.desc, 60);
     } else if (kind === 'outro') {
+      if (this.outroCinema) { this.outroCinema = false; this.endCinema(); }
       this.openEndScreen();
     }
   }
 
+  // nota: cinematica final de pantalla completa, igual que la del tutorial: la misma calle al amanecer, el gato espera bajo el farol y se reencuentran
+  startOutroCinema() {
+    this.cutscene = 'outro'; this.cutT = 0; this.outroCinema = true;
+    this.done = true; this.finalMs = this.time.now - this.startTime;
+    this.floatingNow = false; this.swimSticky = false;
+    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
+    this.cin = { grate: false, step: 0, meow1: false, meow2: false, hug: false, purr: false };
+    this.cinG = this.add.graphics().setScrollFactor(0).setDepth(60);
+    this.cinCatRim = this.add.graphics().setScrollFactor(0).setDepth(60.9);
+    this.cinCat = this.add.graphics().setScrollFactor(0).setDepth(61);
+    this.cinHero = this.add.image(0, 0, 'h_idle0').setScrollFactor(0).setDepth(62).setOrigin(0.5, 1);
+    const tf = { fontFamily: 'Trebuchet MS, system-ui, sans-serif', color: '#e8f1f8' };
+    this.cinText = this.add.text(480, 513, '', Object.assign({ fontSize: '22px' }, tf)).setScrollFactor(0).setDepth(66).setOrigin(0.5);
+    this.cinBub = this.add.text(0, 0, '', Object.assign({ fontSize: '24px', fontStyle: 'italic' }, tf)).setScrollFactor(0).setDepth(66).setOrigin(0.5);
+    this.cinFade = this.add.rectangle(480, 270, 960, 540, 0x000000, 1).setScrollFactor(0).setDepth(67);
+    this.cinFlash = this.add.rectangle(480, 270, 960, 540, 0xdff1ff, 0).setScrollFactor(0).setDepth(65).setVisible(false);
+    const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
+    const kh = document.getElementById('keys'); if (kh) kh.style.display = 'none';
+  }
+
+  updateOutroCinema(dt, time) {
+    const t = this.cutT, g = this.cinG, c = this.cin; if (!g) return;
+    const W_ = 960, H_ = 540, GYc = 410, lx = 720, ox = 150;
+    const clamp = Phaser.Math.Clamp, k = clamp((t - 2.5) / 6, 0, 1);   // nota: k = cuanto ha amanecido
+    g.clear();
+    // cielo: de noche a amanecer
+    for (let i = 0; i < 18; i++) {
+      const night = mixColor(0x0a1626, 0x25445f, i / 17), dawn = mixColor(0x1d3557, 0xf4b676, i / 17);
+      g.fillStyle(mixColor(night, dawn, k), 1); g.fillRect(0, i * 24, W_, 25);
+    }
+    g.fillStyle(0xffd9a0, 0.28 * k); g.fillCircle(430, GYc - 10, 150 * k + 20);
+    g.fillStyle(0xfff0c8, 0.9 * k); g.fillCircle(430, GYc - 4 - 40 * k, 26);
+    for (let i = 0; i < 14; i++) {
+      const bx = i * 72 - 10, bh = 90 + ((i * 47) % 7) * 22;
+      g.fillStyle(mixColor(0x0d1a27, 0x2a3a52, k), 1); g.fillRect(bx, GYc - bh, 64, bh);
+      for (let w = 0; w < 6; w++) if ((i * 13 + w * 7) % 5 === 0) { g.fillStyle(0xffd98a, (0.18 + 0.08 * Math.sin(time / 700 + i + w)) * (1 - 0.6 * k)); g.fillRect(bx + 8 + (w % 3) * 18, GYc - bh + 14 + Math.floor(w / 3) * 26, 8, 10); }
+    }
+    g.fillStyle(mixColor(0x13212d, 0x3a4a5c, k), 1); g.fillRect(0, GYc, W_, H_ - GYc); g.fillStyle(mixColor(0x2a3f52, 0x7a8ea0, k), 1); g.fillRect(0, GYc, W_, 3);
+    g.fillStyle(0x1d3345, 0.35); for (let q = 0; q < 6; q++) g.fillRect(40 + q * 160, GYc + 30 + (q % 3) * 22, 90, 2);
+    // farol: el mismo de la cinematica del inicio, se apaga al amanecer
+    const lampA = 1 - 0.75 * k;
+    g.fillStyle(0xffe9a8, 0.07 * lampA); g.fillTriangle(lx, 150, lx - 150, GYc, lx + 150, GYc);
+    g.fillStyle(0xffe9a8, 0.1 * lampA); g.fillTriangle(lx, 150, lx - 90, GYc, lx + 90, GYc);
+    g.fillStyle(0xffe9a8, 0.12 * lampA); g.fillEllipse(lx, GYc + 8, 280, 24);
+    g.fillStyle(0x0b141c, 1); g.fillRect(lx - 4, 150, 8, GYc - 150); g.fillRect(lx - 18, 142, 36, 10);
+    g.fillStyle(0xfff2c4, 0.95 * lampA); g.fillCircle(lx, 154, 5); g.fillStyle(0xffe9a8, 0.2 * lampA); g.fillCircle(lx, 154, 16);
+    // salida de la alcantarilla a la izquierda: muro con un tubo abierto
+    g.fillStyle(0x16222d, 1); g.fillRect(0, GYc - 130, ox - 10, 132);
+    g.fillStyle(0x24323f, 1); g.fillRect(ox - 22, GYc - 130, 12, 132);
+    g.fillStyle(0x010305, 1); g.fillRoundedRect(8, GYc - 104, ox - 44, 106, { tl: 38, tr: 38, bl: 0, br: 0 });
+    g.lineStyle(2, 0x3a4c5b, 1); g.strokeRoundedRect(8, GYc - 104, ox - 44, 106, { tl: 38, tr: 38, bl: 0, br: 0 });
+    g.fillStyle(0x58b4e8, 0.4); g.fillRect(14, GYc - 3, ox - 56, 3);   // hilo de agua que sale del tubo
+    // personajes
+    const ease = function (u) { return u * u * (3 - 2 * u); };
+    let hxp = 70, name = (Math.floor(t / 0.9) % 2) ? 'idle1' : 'idle0', walking = false;
+    if (t >= 1.0 && t < 3.6) { hxp = 70 + (t - 1.0) * 150; walking = true; }
+    else if (t >= 3.6 && t < 5.4) hxp = 70 + 2.6 * 150;
+    else if (t >= 5.4 && t < 6.3) { hxp = 460 + (t - 5.4) * 150; walking = true; }
+    else if (t >= 6.3) hxp = 460 + 0.9 * 150;
+    if (walking) name = 'vr' + (Math.floor(t * 14) % RUN_FRAMES);
+    const m = HERO_META[name];
+    this.cinHero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(this.heroK * 1.3).setPosition(hxp, GYc + 2).setAngle(0).setVisible(t >= 0.9);
+    // gato
+    const cc = this.cinCat, rim = this.cinCatRim; cc.clear(); rim.clear();
+    let cx = lx, cy = GYc, face = t < 5.0 ? 1 : -1, h = 0, held = false;
+    if (t >= 5.5 && t < 6.7) { const u = (t - 5.5) / 1.2; cx = lx - (lx - (hxp + 70)) * ease(u); cy = GYc - Math.abs(Math.sin(u * Math.PI * 4)) * 16; h = 6; }
+    else if (t >= 6.7 && t < 7.4) { const u = (t - 6.7) / 0.7, x0 = hxp + 70, x1 = hxp + 20; cx = x0 + (x1 - x0) * ease(u); cy = GYc - 36 * ease(u) - Math.sin(u * Math.PI) * 46; h = 6; }
+    else if (t >= 7.4) { cx = hxp + 20; cy = GYc - 36; held = true; }
+    const sw = Math.sin(time / (held ? 120 : 400)) * (held ? 8 : 5);
+    this.drawCatAt(rim, 0, 0, 1, sw, h, true, 0.01, mixColor(0x8fb0c8, 0xd9c4a8, k));
+    rim.setPosition(cx, cy).setScale(1.3 * 1.1 * face, 1.3 * 1.1);
+    this.drawCatAt(cc, 0, 0, 1, sw, h, held && Math.floor(time / 700) % 2 === 0, held ? 0.2 : 0.06, mixColor(0x0b121a, 0x2a2420, k));
+    cc.setPosition(cx, cy).setScale(1.3 * face, 1.3);
+    // lluvia que para
+    const rain = clamp(1 - (t - 1.5) / 2.2, 0, 1);
+    if (rain > 0) {
+      g.lineStyle(1.2, 0xaed4ee, 0.32 * rain);
+      for (let i = 0; i < 110; i++) { const rx = ((i * 83) % 1000 + time * 0.12) % 1000 - 20, ry = ((i * 61) % 560 + time * 0.9) % 560 - 10; g.lineBetween(rx, ry, rx - 4, ry + 16); }
+    }
+    // corazones
+    if (t > 7.5) for (let i = 0; i < 9; i++) {
+      const ph = (((t - 7.5) * 0.7) + i * 0.29) % 1, hx = hxp + 14 + Math.sin(i * 2.3 + ph * 6) * 26, hy = GYc - 100 - ph * 64, a = Math.min(1, ph * 6) * (1 - ph);
+      g.fillStyle(0xff6b8b, a); g.fillCircle(hx - 4, hy, 4.2); g.fillCircle(hx + 4, hy, 4.2); g.fillTriangle(hx - 8, hy + 1, hx + 8, hy + 1, hx, hy + 10);
+    }
+    // barras de cine
+    g.fillStyle(0x000000, 1); g.fillRect(0, 0, W_, 54); g.fillRect(0, H_ - 54, W_, 54);
+    // subtitulos y globos
+    const sub = function (a, b) { return t > a && t < b ? Math.min(1, (t - a) / 0.4, (b - t) / 0.4) : 0; };
+    let line = '', al = 0;
+    if (sub(1.2, 3.8) > 0) { line = 'The drain led back to the street.'; al = sub(1.2, 3.8); }
+    else if (sub(4.3, 6.9) > 0) { line = 'And under the old lamp\u2026 someone was waiting.'; al = sub(4.3, 6.9); }
+    else if (sub(8.0, 11.6) > 0) { line = 'Found you. Don\u2019t ever run off again.'; al = sub(8.0, 11.6); }
+    this.cinText.setText(line).setAlpha(al);
+    const bubA = sub(3.9, 4.9), bubB = sub(5.1, 6.1);
+    this.cinBub.setText(bubA > 0 ? '!' : (bubB > 0 ? 'Meow!' : '')).setAlpha(Math.max(bubA, bubB)).setPosition(bubA > 0 ? hxp + 8 : cx - 30, bubA > 0 ? GYc - 118 : GYc - 84);
+    // sonidos en su momento
+    if (t > 1.0 && !c.grate) { c.grate = true; SFX.rattle(); }
+    if (walking && time - c.step > 270) { c.step = time; SFX.step(true); }
+    if (t > 5.0 && !c.meow1) { c.meow1 = true; SFX.meow(); }
+    if (t > 6.7 && !c.meow2) { c.meow2 = true; SFX.meow(); }
+    if (t > 7.4 && !c.hug) { c.hug = true; SFX.splash(); }
+    this.cinFade.setAlpha(t < 0.8 ? 1 - t / 0.8 : (t > 12.6 ? Math.min(1, (t - 12.6) / 0.8) : 0));
+    if (t >= 13.6) this.skipCutscene();
+  }
+
   startOutro() {
+    if (this.catAfterDoor) { this.startOutroCinema(); return; }
     this.cutscene = 'outro'; this.cutT = 0;
     this.done = true; this.finalMs = this.time.now - this.startTime;
     this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(!!this.catAfterDoor);   // nota: si el gato esta despues de la puerta el jugador cae al piso y camina
@@ -2131,6 +2238,7 @@ class Level extends Phaser.Scene {
       this.updateCinema(dt, time);
     } else if (this.cutscene === 'outro') {
       const t = this.cutT;
+      if (this.outroCinema) { this.updateOutroCinema(dt, time); return; }
       if (this.catX !== null && this.catAfterDoor) {
         // nota: 1) se abre la puerta, 2) el jugador camina hacia el gato, 3) el gato salta y salen corazones
         const bd = this.player.body, target = this.catX - 34;
