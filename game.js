@@ -736,6 +736,8 @@ function drawGrate(g, x, y, w, h) {
 }
 
 const HERO_H = 78;
+// nota: v3.0r escala por cuadro. Los cuadros de salto, jalar y celebrar se dibujaron con el personaje mas chico que en reposo/carrera/nado (el pelo mide 0.84 a 0.94 del de idle), asi que se agrandan para que el personaje no cambie de tamano
+const HERO_FIX = { jump1: 1.10, jump2: 1.06, jump3: 1.02, pull0: 1.06, pull1: 1.06, pull2: 1.08, done0: 1.12, done1: 1.15 };
 const PULL_T = 700;
 
 function pu0(sc, time) { return (time - sc.pullAt) / PULL_T; }
@@ -1685,7 +1687,7 @@ class Level extends Phaser.Scene {
     const feetY = p.y + PH / 2 + this.sink + bob - this.bounce * 9;
     if (this.dead) { if (!this.deadSince) this.deadSince = time; } else this.deadSince = 0;
     if (grounded) { g.fillStyle(0x000000, 0.2); g.fillEllipse(p.x, p.y + PH / 2 + 1, 38, 6); }
-    const name = this.heroFrame(time, b, grounded, spd), m = HERO_META[name], K = (/^sw/.test(name) && m.wl && !m.tread) ? this.heroK * SWIM_SCALE : this.heroK;
+    const name = this.heroFrame(time, b, grounded, spd), m = HERO_META[name], K = ((/^sw/.test(name) && m.wl && !m.tread) ? this.heroK * SWIM_SCALE : this.heroK) * (HERO_FIX[name] || 1);
     const f = this.facing >= 0 ? 1 : -1;
     this.spr.setTexture('h_' + name).setFlipX(f < 0);
     const sxk = K * (this.dead ? this.deathScaleX : 1), syk = K * (this.dead ? this.deathScaleY : 1);
@@ -2242,7 +2244,7 @@ class Level extends Phaser.Scene {
     else if (t >= 6.3) hxp = 460 + 0.9 * 150;
     if (walking) name = 'vr' + (Math.floor(t * 14) % RUN_FRAMES);
     const m = HERO_META[name];
-    this.cinHero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(this.heroK * 1.3).setPosition(hxp, GYc + 2).setAngle(0).setVisible(t >= 0.9);
+    this.cinHero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(this.heroK * 1.3 * (HERO_FIX[name] || 1)).setPosition(hxp, GYc + 2).setAngle(0).setVisible(t >= 0.9);
     // gato
     const cc = this.cinCat, rim = this.cinCatRim; cc.clear(); rim.clear();
     let cx = lx, cy = GYc, face = t < 5.0 ? 1 : -1, h = 0, held = false;
@@ -2379,7 +2381,7 @@ class Level extends Phaser.Scene {
     if (t >= 6.5 && t < 8.9) { hxp = 250 + (t - 6.5) * 190; name = 'vr' + (Math.floor((t - 6.5) * 14) % RUN_FRAMES); }
     else if (t >= 8.9) hxp = 250 + 2.4 * 190;
     if (t >= 10.5) { const f = t - 10.5; hyp = GYc + 2 + 450 * f * f; rot = f * 3.2; name = 'jump2'; hxp += f * 40; }
-    const m = HERO_META[name]; hero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(K).setPosition(hxp, hyp).setAngle(rot * 57.3).setVisible(hv);
+    const m = HERO_META[name]; hero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(K * (HERO_FIX[name] || 1)).setPosition(hxp, hyp).setAngle(rot * 57.3).setVisible(hv);
     // lluvia por encima
     g.lineStyle(1.2, 0xaed4ee, 0.32);
     for (let i = 0; i < 110; i++) { const rx = ((i * 83) % 1000 + time * 0.12) % 1000 - 20, ry = ((i * 61) % 560 + time * 0.9) % 560 - 10; g.lineBetween(rx, ry, rx - 4, ry + 16); }
