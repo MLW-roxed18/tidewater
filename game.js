@@ -1366,16 +1366,16 @@ class Level extends Phaser.Scene {
     if (floating && this.pillarBlock && Math.sign(b.velocity.x) === this.pillarBlock) b.setVelocityX(0);   // nota: tambien frena el dash contra un pilar
     let wallNear = null;
     if (floating && dir && !this.climb) {
-      WALLS.forEach(function (wl) {
-        const wx = colx(wl.s, wl.c);
-        if (dir > 0 && b.right > wx - 16 && b.right < wx + 6) wallNear = { wx: wx, side: 1 };
-        if (dir < 0 && b.left < wx + T + 16 && b.left > wx + T - 6) wallNear = { wx: wx, side: -1 };
+      this.climbs.forEach(function (cl) {
+        const wx = cl.wx;
+        if (dir > 0 && b.right > wx - 16 && b.right < wx + 6) wallNear = { wx: wx, side: 1, top: cl.top };
+        if (dir < 0 && b.left < wx + T + 16 && b.left > wx + T - 6) wallNear = { wx: wx, side: -1, top: cl.top };
       });
     }
-    this.pushT = (wallNear && surf - wallTop <= CLIMB_MAX) ? this.pushT + dt : 0;
-    if (wallNear && surf - wallTop <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
-      const rise = (b.bottom - wallTop) + 10;
-      this.climb = { wx: wallNear.wx, side: wallNear.side, t0: time };
+    this.pushT = (wallNear && surf - wallNear.top <= CLIMB_MAX) ? this.pushT + dt : 0;
+    if (wallNear && surf - wallNear.top <= CLIMB_MAX && (this.pushT > 0.14 || this.buffer > 0)) {
+      const rise = (b.bottom - wallNear.top) + 10;
+      this.climb = { wx: wallNear.wx, side: wallNear.side, t0: time, top: wallNear.top };
       b.setAllowGravity(true);
       b.setVelocityY(-Math.sqrt(2 * this.physics.world.gravity.y * rise));
       this.buffer = 0; this.pushT = 0; this.floatingNow = false; this.coyote = 0; this.facing = wallNear.side;
@@ -1595,7 +1595,7 @@ class Level extends Phaser.Scene {
       return 'pull' + (pu < 0.5 ? 0 : pu < 0.75 ? 1 : 2);
     }
     if (this.climb) {
-      const top = GY - WALL_H, bt = b.bottom;
+      const top = this.climb.top !== undefined ? this.climb.top : GY - WALL_H, bt = b.bottom;
       if (bt > top + 24) return b.velocity.y < -60 ? 'jump1' : 'jump2';
       if (bt > top - 4) return 'pull0';
       return 'jump3';
@@ -1875,8 +1875,13 @@ class Level extends Phaser.Scene {
   buildStory() {
     const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
     this.catG = this.add.graphics().setDepth(4.5); this.catSeen = false; this.catMeowed = false;
-    this.catAfterDoor = LEVEL.goal.s < NSEC - 1;   // nota: el gato espera en la seccion de despues de la puerta
-    this.catX = st.cat ? (this.catAfterDoor ? colx(NSEC - 1, 12) + T / 2 : this.goalX - 46) : null;
+    this.catAfterDoor = !!st.endCinema;   // nota: la puerta lleva a la cinematica final de pantalla completa, el gato no se dibuja en el nivel
+    this.catX = st.cat && !this.catAfterDoor ? this.goalX - 46 : null;
+    // nota: la torre de 4 casillas al final del agua del tiburon la sostiene; el tiburon no pasa de ahi
+    const towers = PLATS.filter(function (pl) { return pl.h >= 4 && zoneOf(colx(pl.s, pl.c)) === NZ - 1; }).map(function (pl) { return colx(pl.s, pl.c); });
+    this.sharkMaxX = towers.length ? Math.min.apply(null, towers) - 60 : Infinity;
+    // nota: cosas que se pueden trepar nadando con agua alta: las 2 paredes y la torre final
+    this.climbs = WALLS.map(function (wl) { return { wx: colx(wl.s, wl.c), top: GY - WALL_H }; }).concat(PLATS.filter(function (pl) { return pl.h >= 4 && zoneOf(colx(pl.s, pl.c)) === NZ - 1; }).map(function (pl) { return { wx: colx(pl.s, pl.c), top: GY - pl.h * T }; }));
     if (this.catAfterDoor && LEVEL.shark) this.add.text(colx(LEVEL.goal.s - 1, 1), GY - 200, 'Stand on a crate to hide from the shark', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#cfe8ff' }).setAlpha(0.75).setDepth(5);
     this.catJumpY = 0; this.catFaceOverride = null;
     st.prints.forEach(function (p, i) {
@@ -2396,7 +2401,7 @@ class Level extends Phaser.Scene {
     {   // nota: el tiburon nunca sale de su zona, las paredes miden T y el cuerpo con cola mide unos 52 px hacia cada lado
       const zs = S.z !== undefined ? S.z : 2;
       const lo = ZB[zs] + (zs === 0 ? 0 : T / 2) + 52, hiS = ZB[zs + 1] - (zs === NZ - 1 ? 0 : T / 2) - 52;
-      S.x = Phaser.Math.Clamp(S.x, lo, this.catAfterDoor && zs === NZ - 1 ? Math.min(hiS, this.goalX - 60) : hiS);   // nota: ni pasa la puerta
+      S.x = Phaser.Math.Clamp(S.x, lo, this.catAfterDoor && zs === NZ - 1 ? Math.min(hiS, this.sharkMaxX) : hiS);   // nota: ni pasa la torre
     }
     const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele';
     const yBase = Math.min(sf + 10, GY - 12) + (bite ? -4 : 0), dep = S.dep || 0, y = yBase + dep * Math.max(0, GY + 3 - yBase);

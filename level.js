@@ -11,8 +11,8 @@
 //   M = mina marina de pinchos en el piso (no explota, solo pincha: hay que saltarla)
 // gema extra (fila air): g = gema bonus, se pone encima del pilar (fila plat) de su misma columna; no hace falta para ganar
 // pilares (fila plat, opcional): 1 a 4 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K; un pilar de 4 es un dique que sostiene el agua alta y se sube por una escalera 2-3-4)
-// historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true }
-//   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta
+// historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true, endCinema: true }
+//   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta, endCinema = al tocar la meta empieza la cinematica final de pantalla completa (el gato no se dibuja en el nivel)
 // opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
 // puzzles extra: links: [[s1, c1, s2, c2], ...], timedPlugs: [{ s, c, dur }, ...], seqPlugs: [[s, c], ...], sharkDens: [[s, c], ...]
 // suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
@@ -57,7 +57,7 @@ const LEVEL_DEFS = {
   // nota: nivel 3 v3.0 mitad 1: dash en zona 1, parkour con cajas y pilares con gemas extra (secciones 2 y 3), tapon con tiempo + gema, y el cierre con tiburon y gato
   // las secciones son: 1 dash, 2 y 3 parkour nuevo, 4 tapon con tiempo, 5 tiburon (la mitad 2 mete 3 secciones mas antes del tiburon)
   level3: {
-    story: { prints: [[0, 3, 17], [1, 2, 12], [2, 2, 18], [3, 2, 18], [4, 2, 18], [5, 2, 18], [6, 2, 16], [7, 2, 17], [8, 2, 16], [9, 2, 11]], cat: true },
+    story: { prints: [[0, 3, 17], [1, 2, 12], [2, 2, 18], [3, 2, 18], [4, 2, 18], [5, 2, 18], [6, 2, 16], [7, 2, 17], [8, 2, 16]], cat: true, endCinema: true },
     startHigh: [true, false, false],
     shark: true, chase: true, dash: true,
     timedPlugs: [{ s: 6, c: 3, dur: 12 }],
@@ -65,12 +65,12 @@ const LEVEL_DEFS = {
     sharkDens: [[7, 10], [8, 3], [8, 10]],   // nota: columnas base 1, en el centro de un tramo de piso plano
     map: {
       //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
-      ceil:   'T.................|..................|..................|..................|..................|..................|.T................|........T.........|..................|..................',
-      air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|.....oo.....oo..c.|.......goo......c.|..m.m.m.....oo....|...........ooo....|.....ooo..ooo.....|...ooo.....ooo....|..................',
-      enemy:  '......BBBB........|..................|..................|........CC........|..................|........CC........|............CCC...|..................|..................|..................',
-      obj:    '..........K.......|....K.............|....M.......K.....|...K......K.......|..K...........M...|..........K...K...|..........D.......|.........K.....D..|....K..K......K...|..................',
-      plat:   '..................|.......23.........|.......1......222.|....2......2......|......23..........|...........2...234|..................|..................|..................|..................',
-      ground: 'F###^^^#####^^p#W#|F###########^^####|F#######^^^#######|F####^^#####^^####|F#######^^########|F#^#^#^#####^^####|F#P##^^G^^####p#W#|F#P##^^^###^^^####|F####^^#####^^###X|F#################'
+      ceil:   'T.................|..................|..................|..................|..................|..................|.T................|........T.........|..................',
+      air:    '....ooo...ooo.....|........g.cc......|..cc...........g..|.....oo.....oo..c.|.......goo......c.|..m.m.m.....oo....|...........ooo....|.....ooo..ooo.....|...ooo.....ooo....',
+      enemy:  '......BBBB........|..................|..................|........CC........|..................|........CC........|............CCC...|..................|..................',
+      obj:    '..........K.......|....K.............|....M.......K.....|...K......K.......|..K...........M...|..........K...K...|..........D.......|.........K.....D..|....K..K...K......',
+      plat:   '..................|.......23.........|.......1......222.|....2......2......|......23..........|...........2...234|..................|..................|...............4..',
+      ground: 'F###^^^#####^^p#W#|F###########^^####|F#######^^^#######|F####^^#####^^####|F#######^^########|F#^#^#^#####^^####|F#P##^^G^^####p#W#|F#P##^^^###^^^####|F####^^#####^^###X'
     }
   }
 };
@@ -167,6 +167,7 @@ function buildLevel(def) {
       for (let c = r[1]; c <= r[2]; c += 2) if (rows.ground.charAt(r[0] * COLS + c - 1) === '#') L.story.prints.push({ s: r[0], c: c });
     });
     L.story.cat = !!st.cat;
+    L.story.endCinema = !!st.endCinema;
   }
   if (!L.goal) throw new Error('level.js: falta la meta (X) en la fila ground');
   if (!L.gem) throw new Error('level.js: falta la gema (G) en la fila ground');

@@ -221,3 +221,12 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Section 10 stays in the level** (dry floor after the door) but the player no longer walks through it; the cinematic replaces that walk. The cat is no longer visible in the world.
 - **Checked:** the cinematic function was run from 0 to 14 s with stub objects (273 frames, no NaN or undefined, it ends by itself at 13.6 s). Not checked in a browser: how it looks.
 - **Shark zone, water:** simulated with `water.js` and the real level data: with the door as a water barrier the zone fills in about 12.6 s (sections 8 and 9 reach high water, section 10 stays at 0.00). Without the door barrier the water would reach the cat section after about 20 s.
+
+## Tower at the end of the water (v3.0l)
+- **Problem (screenshot):** the water of the shark zone ended in a vertical cut in the air next to the door, because the door column was used as a water barrier.
+- **A tower now closes the water:** section 9 (base 1) has a stone tower of 4 tiles (`plat` row, col 16) at the end of the flooded stretch, like the other dams. The water stops against it, and after the tower there are one dry floor tile and the door. Section 10 was removed (the full-screen cinematic replaces the walk to the cat), so the level has 9 sections again. The door column is no longer a water barrier.
+- **How to pass the tower:** swim to it and push against it, and the player climbs it like the walls (the tower top is 40 px above the high water, within `CLIMB_MAX`), walks over the top and drops to the dry side, where the door is. New list `this.climbs` (the 2 walls and the tower) replaces the loop over `WALLS`; the climb pose uses `climb.top`.
+- **Crates:** the last crate moved from col 15 to col 12 so it does not block the foot of the tower (a swimmer cannot go under a floating crate). Crates are now at cols 5, 8 and 12.
+- **Shark:** it cannot go past the tower (`sharkMaxX`, 60 px before it).
+- **Level flag:** `story.endCinema: true` (level 3) makes the door start the full-screen cinematic and hides the cat in the level. This replaces the check "section after the door".
+- **Checked:** the water was simulated with `water.js` and the real data: it reaches high level up to the tower in about 12 s and the dry side stays at 0.00. Not checked in a browser: climbing the tower by hand.
