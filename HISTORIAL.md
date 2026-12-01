@@ -262,8 +262,8 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 
 ## More interaction in the shark zone, one idea per section (v3.0q)
 - **Section 8 (hide):** unchanged. Crate refuges, the water-level door and the hint "Stand on a crate to hide from the shark".
-- **Section 9 (crates + risk/reward):** a stone pillar of 2 tiles at col 10 next to the crate at col 9, with a bonus gem on top (replaces the coin at col 10). Reaching it means leaving the crate refuge while the dens at cols 3 and 17 are active.
+- **Section 9:** the 2-tile pillar with a bonus gem was removed. A pillar shorter than the high water (3 tiles) cuts the water in the air and leaves the other side dry (screenshot). Section 9 is back to the original.
 - **Section 10 (dash arena):** the middle crate (col 10) was removed. The nearest refuges are now the crates at cols 4 and 14, so the middle is open water where the shark's lunge has to be dodged with the dash.
 - **Section 11:** unchanged (crates 5, 8, 12 and the tower).
 - **On purpose, no new plugs in the shark zone:** `respawn` skips the water reset only when every plug of the zone is behind the checkpoint flag. A new plug after the last flag would drain the zone again every time the player dies there.
-- **Checked:** the level builds (11 sections, 3 tubes, 2 walls) and Level 3 was loaded in a headless browser: sections 9 and 10 render, the gem sits on the pillar, no game errors. Not checked: how the dash arena feels while playing.
+- **Checked:** the level builds (11 sections, 3 tubes, 2 walls) and Level 3 was loaded in a headless browser: no game errors; the pillar version was wrong and was removed. Not checked: how the dash arena feels while playing.
