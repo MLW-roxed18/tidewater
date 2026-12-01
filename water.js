@@ -1,6 +1,6 @@
 'use strict';
-// nota: agua en 1d con una altura por cada columna de 20 px, fluye de alto a bajo
-// las paredes la frenan, los tubos suman y cada desague abierto resta
+// 1D water: one height per 20 px column, flowing from high to low.
+// Walls slow it down, pipes add water and every open drain removes it.
 const WATER = {
   CW: 20,
   G: 3000,
@@ -26,7 +26,7 @@ function makeWater(len, low, high, solidRanges) {
     },
     level: function (x) { return Math.max(0, Math.min(1, (this.at(x) - low) / (high - low))); },
     fill: function (x0, x1, lvl) { for (let i = col(x0); i <= col(x1 - 1); i++) if (!solid[i]) h[i] = low + (high - low) * lvl; },
-    // nota: fuentes y desagues con forma x y q
+    // Sources and sinks, each with a position x and a flow q.
     step: function (dt, sources, sinks) {
       this.acc += dt;
       while (this.acc >= WATER.SUB) { this.acc -= WATER.SUB; this.sub(WATER.SUB, sources, sinks); }
@@ -37,7 +37,7 @@ function makeWater(len, low, high, solidRanges) {
         if (solid[i - 1] || solid[i]) { f[i] = 0; continue; }
         const hh = Math.max(h[i - 1], h[i]);
         let q = (f[i] + G * hh * (h[i - 1] - h[i]) / CW * dt) * damp;
-        const lim = q > 0 ? (h[i - 1] - low) * CW / dt * 0.5 : (h[i] - low) * CW / dt * 0.5;   // nota: no deja bajar del nivel minimo
+        const lim = q > 0 ? (h[i - 1] - low) * CW / dt * 0.5 : (h[i] - low) * CW / dt * 0.5;   // Does not let the level drop below the minimum.
         if (q > lim && q > 0) q = lim; else if (q < -lim && q < 0) q = -lim;
         f[i] = q;
       }

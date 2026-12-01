@@ -1,16 +1,16 @@
 'use strict';
-// nota: juego principal, un tapon abre o cierra su desague y el agua sube o baja con water.js
+// Main game: each plug opens or closes its own drain, and water.js simulates how the water rises or falls.
 
-// nota: aqui se mandan los eventos del experimento a supabase
+// Experiment events are sent to Supabase (the key below is the public, publishable one).
 const SUPABASE_URL = 'https://ypiwvlgwhfuiclkgrazm.supabase.co';       
 const SUPABASE_ANON_KEY = 'sb_publishable_K2bL9fvwQbz4zDlhRSPBpA_d65ANGnt';  
 
-const GAME_VERSION = 'v2.0-dev';   // nota: se guarda en cada evento para comparar antes y despues
+const GAME_VERSION = 'v2.0-dev';   // Stored in every logged event so results can be compared before and after a change.
 const GRAVITY = 1200;
 const SPEED = 180;
 const JUMP_V = -385;
-const COYOTE_S = 0.09;   // nota: tiempo de gracia para saltar despues de salir del borde
-const BUFFER_S = 0.12;   // nota: deja saltar si se presiona un poco antes de tocar el piso
+const COYOTE_S = 0.09;   // Coyote time: grace period to still jump right after leaving a ledge.
+const BUFFER_S = 0.12;   // Jump buffer: a jump pressed slightly before landing is still accepted.
 const PLUG_LOCK = 900;
 const HP_MAX = 2, HURT_MS = 1500;
 
@@ -21,24 +21,25 @@ const WALL_H = HIGH_H + 36;
 const CLIMB_MAX = 58;
 const PW = 28, PH = 36;
 const SPIKE_H = 26;
-// nota: diseno de la mina guardado para otro lugar, drawMine(G, x, time) la dibuja y un hazard kind 'mine' la hace letal; apagada por ahora
+// Sea mine (chained spiked mine): drawn by drawMine(G, x, time) and lethal as a 'mine' hazard. Currently off.
 const MINE_R = 13, MINE_CHAIN = 16, MINE_UNDER_GATE = false;
-const MINE_FLOOR_CHAIN = 10, MINE_HIT = 14;   // nota: v2.5 minas del piso (fila obj, M): cadena corta para poder saltarlas, MINE_HIT = mitad del lado de su caja de dano
-const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
+const MINE_FLOOR_CHAIN = 10, MINE_HIT = 14;   // Floor mines (object row, M): short chain so they can be jumped; MINE_HIT is half the side of the damage box.
+const CLOSE_MAX_H = 22;   // Above this water height a drain can no longer be plugged.
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
-// nota: v3.1 la caja de dano al nadar de pie (tread) sigue el dibujo de coronilla a pies; TREAD_DMG_W es su ancho respecto al cuerpo y TREAD_DMG_PAD el margen en px por lado
+// Damage box while treading water upright follows the drawing from head to feet. TREAD_DMG_W is its width relative to the body, TREAD_DMG_PAD the margin per side in px.
 const TREAD_DMG_W = 1.05, TREAD_DMG_PAD = 2;
-let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level.js
+let SHARK_ON = false;   // Switched on per level with shark: true in level.js.
 const SHARK_DEN = { s: 2, c: 7 };
-// nota: trampas del nivel 2, tiempos en segundos (la reja y la oleada se arman en level.js con la fila trap)
-const PUSH_V = 70;   // nota: velocidad de la caja cuando el jugador la empuja
+// Level 2 traps, times in seconds (the gate and the surge are built in level.js from the trap row).
+const PUSH_V = 70;   // Speed of a crate while the player pushes it.
 const GATE_RATTLE = 0.85, GATE_FALL = 0.12, GATE_DOWN = 2.2, GATE_RISE = 0.9, GATE_UP_Y = GY - 150;
-// nota: dash bajo el agua (solo en niveles con dash: true) y tiburon que persigue, tiempos en segundos
-const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // nota: velocidad, duracion, recarga y gracia despues de terminar
-const CHASE_V = 100, CHASE_FAST = 135, TELE_T = 0.8, BITE_T = 0.30, BITE_V = 480, TELE_RANGE = 170, CHASE_REST = 2.2;   // nota: tiburon mas lento, avisa mas tiempo y descansa mas entre mordidas
-const SHARK_FIRST_CD = 1.5, SHARK_RETURN_CD = 2.5;   // nota: segundos nadando en su zona antes de que salga del hueco
-const DASH_KEYS = { dx: 'X', dz: 'Z', dk: 'K', dl: 'L', dc: 'C', dsh: 'SHIFT' };   // nota: shift se atora con otras teclas en muchos teclados, por eso hay varias
+// Underwater dash (only in levels with dash: true) and chasing shark, times in seconds.
+const DASH_V = 560, DASH_T = 0.2, DASH_CD = 2.2, DASH_SAFE = 0.12;   // Dash speed, duration, cooldown and grace time (no damage) after it ends.
+const CHASE_V = 140, CHASE_FAST = 172, TELE_T = 0.8, BITE_T = 0.30, BITE_V = 480, TELE_RANGE = 170, CHASE_REST = 2.2;   // Chasing shark: speeds, warning time, bite time and speed, warning range and rest time between bites.
+// Its cruise and top speeds stay below the player's SPEED (180), so the player can always outrun it, use a crate as a refuge, or dash past a lunge.
+const SHARK_FIRST_CD = 1.5, SHARK_RETURN_CD = 2.5;   // Seconds the player must swim in the shark's zone before it comes out of its den, and before it returns after hiding.
+const DASH_KEYS = { dx: 'X', dz: 'Z', dk: 'K', dl: 'L', dc: 'C', dsh: 'SHIFT' };   // Several dash keys exist because Shift gets dropped by many keyboards when other keys are held.
 let DASH_ON = false, CHASE_ON = false;
 const SURGE_CHARGE = 1.2, SURGE_DUR = 1.6, SURGE_Q = 200000, SURGE_COOL = 5;
 
@@ -46,13 +47,13 @@ let PITS, CEIL_SPIKES, CEIL_SOLIDS, ENEMIES, WALLS, PLUG_START_CLOSED, PLUGS, PI
 let CRATES, WGATES, LINKS, TIMED_PLUGS, SEQ_PLUGS, SHARK_DENS, PLATS, MINES;
 function plugStartsOpen(p) { return !START_HIGH[p.z] && !PLUG_START_CLOSED.some(function (q) { return q.s === p.s && q.c === p.c; }); }
 
-// nota: variante del experimento con ?cues=inconsistent
+// Experiment variant selected with ?cues=inconsistent (hazards change color and shape).
 const params = new URLSearchParams(location.search);
 const VARIANT = params.get('cues') === 'inconsistent' ? 'inconsistent' : 'consistent';
-// nota: hitboxes con la tecla h o con ?debug=hitboxes
-// nota: medidor de agua junto a cada tapon, con ?gauge=off se apaga para comparar antes y despues
+// Hitboxes are shown with the H key or with ?debug=hitboxes.
+// Water gauge next to each plug. ?gauge=off disables it for before/after comparisons.
 const GAUGE = params.get('gauge') !== 'off';
-// nota: pista del anillo, si el jugador pasa HINT_AFTER segundos cerca de un tapon sin jalarlo el anillo pulsa; con ?hint=off se apaga
+// Plug hint: if the player stays near a plug for HINT_AFTER seconds without pulling it, its ring pulses. ?hint=off disables it.
 const HINT = params.get('hint') !== 'off', HINT_AFTER = 8, HINT_RANGE = 6 * T;
 let SHOW_HIT = params.get('debug') === 'hitboxes';
 try { if (localStorage.getItem('tw_hitboxes') === '1') SHOW_HIT = true; } catch (e) {}
@@ -79,11 +80,11 @@ function hazardStyle() {
            shape: SHAPES[Math.floor(Math.random() * SHAPES.length)] };
 }
 
-// nota: opciones por url ?warn=off y ?sound=off
+// URL options ?warn=off and ?sound=off.
 const WARN = params.get('warn') !== 'off';
-if (params.get('look') === 'color') document.body.classList.add('color');   // nota: ?look=color regresa los colores originales
+if (params.get('look') === 'color') document.body.classList.add('color');   // ?look=color restores the original colors.
 
-// nota: sonido con webaudio, la tecla m lo silencia
+// Sound is generated with WebAudio. The M key mutes it.
 const SFX = (function () {
   const enabled = params.get('sound') !== 'off';
   let ctx = null, master = null, sfxBus = null, mBus = null, mTimer = null, mStep = 0, mNext = 0, noiseBuf = null, amb = null, muted = false;
@@ -226,7 +227,7 @@ const NZ = 3;
 let ZB;
 const zoneOf = function (x) { return x < ZB[1] ? 0 : (x < ZB[2] ? 1 : 2); };
 
-// nota: carga el nivel elegido, recalcula todo lo que depende del mapa antes de crear la escena
+// Loads the chosen level and recomputes everything that depends on the map before the scene is created.
 function applyLevel(id) {
   selectLevel(id);
   SC = LEVEL.secCols; NSEC = LEVEL.sections; LW = SC * NSEC * T;
@@ -242,7 +243,7 @@ function applyLevel(id) {
 }
 applyLevel('tutorial');
 
-// nota: cada evento se guarda local y se manda a supabase
+// Every event is saved locally and sent to Supabase.
 function log(type, data) {
   const row = { session_id: SID, variant: VARIANT, type: type, data: Object.assign({ level: CURRENT_LEVEL.id, ver: GAME_VERSION }, data || {}), t: Math.round(performance.now()) };
   try {
@@ -298,7 +299,7 @@ function rumble(ms, mag) {
   } catch (e) {  }
 }
 
-// nota: botones 0 a, 1 b, 2 x, 3 y, 8 select, 9 start
+// Gamepad buttons: 0 = A, 1 = B, 2 = X, 3 = Y, 8 = Select, 9 = Start.
 const PADUI = {
   active: false, type: 'xbox', prev: [], blockUntil: 0, hooks: null, badges: [],
   GL: { xbox: { confirm: 'A', back: 'B', pull: 'X', restart: 'Y', menu: 'MENU', view: 'VIEW', dash: 'RB' },
@@ -354,10 +355,18 @@ const PADUI = {
 
 const LEVELS = [
   { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and follow the cat.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'Crate parkour, sea mines, sluice gates and plug sequences. Time every flood.', ready: true },
-  { id: 'level3', name: 'Level 3', desc: 'The deep hunt. Dash past the shark and bring the cat home.', ready: true }
+  { id: 'level2', name: 'Level 2', desc: 'Crate parkour, sea mines, sluice gates and plug sequences. Time every flood.', ready: true, req: 'tutorial' },
+  { id: 'level3', name: 'Level 3', desc: 'The deep hunt. Dash past the shark and bring the cat home.', ready: true, req: 'level2' }
 ];
 let CURRENT_LEVEL = LEVELS[0];
+// Progressive unlock: a level opens once the level named in its req field has been cleared (saved progress).
+function levelById(id) { return LEVELS.filter(function (l) { return l.id === id; })[0]; }
+function levelUnlocked(lv, prog) {
+  if (!lv.ready) return false;
+  if (!lv.req) return true;
+  const p = (prog || loadProgress())[lv.req];
+  return !!(p && p.done);
+}
 function loadProgress() { try { return JSON.parse(localStorage.getItem('tidewater_progress') || '{}'); } catch (e) { return {}; } }
 function saveProgress(id, st) {
   try {
@@ -373,7 +382,7 @@ function showToast(txt) {
   el.textContent = txt; el.classList.add('show'); clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
 }
-// nota: cartel de titulo al entrar a cada nivel y texto de controles (#keys)
+// Level title banner shown on entering a level, and the controls hint text (#keys).
 function showLevelTitle(title, sub, delayMs) {
   const el = document.getElementById('lvltitle'); if (!el) return;
   el.querySelector('h2').textContent = title;
@@ -388,14 +397,14 @@ function showLevelTitle(title, sub, delayMs) {
 const SHOW_KEYS_HINT = false;
 function updateKeysHint(padSeen) {
   const kh = document.getElementById('keys'); if (!kh) return;
-  if (!SHOW_KEYS_HINT) { kh.style.display = 'none'; kh.textContent = ''; return; }   // nota: la entrega no explica controles, ponlo en true para volver a verlos
+  if (!SHOW_KEYS_HINT) { kh.style.display = 'none'; kh.textContent = ''; return; }   // Controls hint is hidden by default. Set SHOW_KEYS_HINT to true to show it again.
   if ('ontouchstart' in window || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) { kh.style.display = 'none'; return; }
   let txt = 'Move: A/D or \u2190/\u2192 \u00B7 Jump: W/\u2191/Space \u00B7 Pull: E/S/\u2193' + (DASH_ON ? ' \u00B7 Dash: X/Shift' : '') + ' \u00B7 R restart \u00B7 M mute \u00B7 Esc settings';
   if (padSeen) txt += ' \u00B7 \uD83C\uDFAE Stick/D-pad move \u00B7 A jump \u00B7 X/B pull' + (DASH_ON ? ' \u00B7 RB/RT dash' : '') + ' \u00B7 Y restart';
   kh.style.display = ''; kh.textContent = txt;
 }
 
-// nota: pantalla final con la pregunta de si el nivel fue justo
+// End screen with the question about whether the level felt fair.
 const ENDUI = { open: false, sel: 0, rated: false };
 function markSel() {
   Array.prototype.forEach.call(document.querySelectorAll('#rate button'), function (b) {
@@ -411,9 +420,9 @@ function padEnd(P) {
     if (P.ok && ENDUI.sel > 0) document.querySelector('#rate button[data-v="' + ENDUI.sel + '"]').click();
   } else if (P.ok) document.getElementById('again').click();
 }
-// nota: tiempo en m:ss.d
+// Formats a time as m:ss.d.
 function fmtClock(ms) { const t = Math.floor(ms / 100) / 10, m = Math.floor(t / 60); return m + ':' + ('0' + Math.floor(t % 60)).slice(-2) + '.' + Math.round((t % 1) * 10); }
-// nota: pantalla final con tarjetas de tiempo, intentos fallidos, gema y monedas; el record sale de la partida anterior
+// End screen with cards for time, failed attempts, gem and coins. The previous best is read before saving the new result.
 function fillEndStats(stats) {
   const best = stats.prevBest, isNew = best === undefined || best === null || stats.time < best, tie = best !== undefined && best !== null && stats.time === best;
   const lastLevel = LEVELS.indexOf(CURRENT_LEVEL) === LEVELS.length - 1, prog = loadProgress();
@@ -430,7 +439,7 @@ function fillEndStats(stats) {
   }
   document.getElementById('end-stats').innerHTML = html;
   document.getElementById('end-title').textContent = lastLevel ? 'The cat is safe!' : 'Level complete!';
-  // nota: los numeros suben hasta su valor
+  // Numbers count up to their final value.
   if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     Array.prototype.forEach.call(document.querySelectorAll('#end-stats [data-count]'), function (el) {
       const to = Number(el.dataset.count), t0 = performance.now(), dur = 700;
@@ -455,10 +464,10 @@ function showEnd(stats, again) {
     };
   });
   document.getElementById('again').onclick = function () { ENDUI.open = false; end.style.display = 'none'; again(); };
-  // nota: boton para pasar al siguiente nivel si existe y esta listo
+  // Button to go to the next level, if it exists and is unlocked.
   const nextBtn = document.getElementById('end-next');
   const idx = LEVELS.indexOf(CURRENT_LEVEL), nxt = LEVELS[idx + 1];
-  nextBtn.style.display = nxt && nxt.ready ? '' : 'none';
+  nextBtn.style.display = nxt && levelUnlocked(nxt) ? '' : 'none';
   nextBtn.onclick = function () { if (window.__playLevel) window.__playLevel(nxt.id); };
 }
 
@@ -532,9 +541,9 @@ function birdInit(e) {
   Object.assign(e, { fd: 1, fp: 0, flap: 0, fmode: 'flap', ft: 1.2, head: 0.3, pitch: 0, pst: 'fly', drops: [], rings: [], dropT: 0, flaps: 0 });
 }
 
-const BIRD_WALL_GAP = 64;   // nota: distancia minima del centro del pelicano a la pared, para que ni las alas la crucen
-const BIRD_GATE_GAP = 40;   // nota: distancia del pelicano a la compuerta de agua
-let BIRD_CUTS = [];   // nota: centros (x) de las compuertas de agua, el pelicano no las cruza ni ve al jugador al otro lado
+const BIRD_WALL_GAP = 64;   // Minimum distance from the pelican's center to a wall, so even its wings do not cross it.
+const BIRD_GATE_GAP = 40;   // Distance the pelican keeps from a water gate.
+let BIRD_CUTS = [];   // X centers of the water gates. The pelican cannot cross them or see the player on the other side.
 function birdSegIdx(x) { let n = 0; for (let i = 0; i < BIRD_CUTS.length; i++) if (x > BIRD_CUTS[i]) n++; return n; }
 function birdBounds(z, sg) {
   const b = { lo: ZB[z] + (z === 0 ? 0 : T / 2) + BIRD_WALL_GAP, hi: ZB[z + 1] - (z === NZ - 1 ? 0 : T / 2) - BIRD_WALL_GAP };
@@ -545,14 +554,14 @@ function birdBounds(z, sg) {
   }
   return b;
 }
-const BIRD_SIGHT = 380;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
-const BIRD_K = 1.3;   // nota: escala del pajaro, la caja de dano usa la misma
-// nota: tiburon oscuro como el pelicano y el cangrejo: silueta INK con borde de luz RIM, ojo que brilla, cola que ondula con un seno,
-// aletas que se mueven y mandibula que se abre poco a poco en el aviso (k de 0 a 1) y de golpe en la mordida (k = progreso de 0 a 1)
+const BIRD_SIGHT = 380;   // Distance (px) at which the pelican sees a player swimming in its zone.
+const BIRD_K = 1.3;   // Pelican scale. The damage box uses the same value.
+// Shark drawing: dark silhouette (INK) with a light rim (RIM), a glowing eye and a tail that waves with a sine,
+// moving fins, and a jaw that opens gradually while warning and snaps open on the bite (k goes from 0 to 1 over each phase).
 function drawShark(G, x, y, d, st, time, a, k) {
   const tele = st === 'tele', bite = st === 'bite', hunting = st === 'chase' || tele || bite, t = time / 1000;
   const om = bite ? 26 : tele ? 20 : hunting ? 9 : 5, amp = bite ? 2.2 : tele ? 3.2 : hunting ? 4.6 : 2.6;
-  let jaw = 0.06 + 0.03 * Math.sin(t * 3);   // nota: nadando tiene la boca casi cerrada y respira un poco
+  let jaw = 0.06 + 0.03 * Math.sin(t * 3);   // While swimming the mouth is almost closed and 'breathes' slightly.
   if (tele) jaw = 0.1 + 0.55 * k * k;
   if (bite) jaw = k < 0.15 ? 0.1 + 0.75 * (k / 0.15) : (k < 0.7 ? 0.85 : 0.85 * (1 - (k - 0.7) / 0.3) + 0.05);
   const recoil = tele ? -9 * k : 0, shake = tele ? Math.sin(time / 28) * 1.2 * k : 0, tilt = bite ? -0.12 : (tele ? 0.06 * k : 0);
@@ -561,7 +570,7 @@ function drawShark(G, x, y, d, st, time, a, k) {
   const flap = Math.sin(t * om * 0.7), sway = Math.sin(t * om * 0.5) * 1.3;
   const rot = function (lx, ly, ang) { const dx = lx - 22, dy = ly - 5, c = Math.cos(ang), s = Math.sin(ang); return { x: 22 + dx * c - dy * s, y: 5 + dx * s + dy * c }; };
   const R = hunting ? 1 : 0.8;
-  // aleta pectoral de atras, cola y aletas pequenas
+  // back pectoral fin, tail and small fins
   G.fillStyle(INK, a * 0.85); G.fillTriangle(10, 10, 1, 10, -9 - flap, 25 + flap * 2);
   const tw = wag(-38), tw2 = wag(-58);
   G.fillStyle(INK, a);
@@ -570,13 +579,13 @@ function drawShark(G, x, y, d, st, time, a, k) {
   G.fillTriangle(-40, 3 + tw, -57, 19 + tw2 * 1.5, -48, 1 + tw);
   G.fillTriangle(-17, -11 + wag(-17), -26, -10 + wag(-26), -25, -18 + wag(-25));
   G.fillTriangle(-19, 10 + wag(-19), -28, 9 + wag(-28), -28, 16 + wag(-28));
-  // cuerpo
+  // body
   const top = [[-38, -4], [-24, -9], [-8, -14], [10, -15], [22, -13]];
   G.fillPoints(top.concat([[22, 5], [22, 9.5], [10, 12], [-8, 12], [-24, 8], [-38, 4]]).map(function (q) { return { x: q[0], y: q[1] + wag(q[0]) }; }), true);
-  // aleta dorsal grande, se mece
+  // large dorsal fin (sways)
   const tipY = hunting ? -37 : -31;
   G.fillPoints([{ x: 9, y: -14 }, { x: 4, y: -26 }, { x: -9 + sway, y: tipY }, { x: -6, y: -24 }, { x: -13, y: -14.5 }], true);
-  // boca: el hueco rojo oscuro se ve cuando se abre, despues las dos mandibulas y los dientes
+  // mouth: dark red gap when open, then both jaws and the teeth
   const up = [[22, -13], [27, -12], [38, -6], [47, 0], [47, 2.5], [22, 5]].map(function (q) { return rot(q[0], q[1], -jaw * 0.5); });
   const lo = [[22, 5], [47, 2.5], [45, 5.5], [36, 9.5], [22, 9.5]].map(function (q) { return rot(q[0], q[1], jaw); });
   if (jaw > 0.14) { G.fillStyle(0x4a0f18, a); G.fillPoints([rot(22, 5, 0), rot(47, 2.5, -jaw * 0.5), rot(47, 2.5, jaw)], true); }
@@ -591,19 +600,19 @@ function drawShark(G, x, y, d, st, time, a, k) {
       G.fillTriangle(tl.x - 1.7, tl.y, tl.x + 1.7, tl.y, cl.x, cl.y);
     }
   } else { G.lineStyle(1, RIM, 0.9 * a); G.lineBetween(46, 2.5, 22, 5); }
-  // aleta pectoral de frente
+  // front pectoral fin
   G.fillStyle(INK, a); G.fillTriangle(14, 10, 3, 11, -8 + flap * 1.5, 27 + flap * 2.5);
   G.lineStyle(1.2, RIM, 0.55 * a); G.lineBetween(14, 10, -8 + flap * 1.5, 27 + flap * 2.5);
-  // borde de luz en el lomo y la aleta, branquias
+  // light rim on the back and fin, gills
   G.lineStyle(1.3, RIM, 0.85 * a); G.beginPath(); G.moveTo(-38, -4 + wag(-38));
   top.forEach(function (q) { G.lineTo(q[0], q[1] + wag(q[0])); }); G.lineTo(27, -12); G.lineTo(38, -6); G.lineTo(47, 0); G.strokePath();
   G.lineBetween(9, -14, 4, -26); G.lineBetween(4, -26, -9 + sway, tipY);
   G.lineStyle(1.1, RIM, 0.6 * a); for (let i = 0; i < 3; i++) G.lineBetween(15 - i * 4.2, -7, 13 - i * 4.2, 2.5);
-  // ojo: blanco tenue al nadar, rojo cuando avisa o muerde
+  // eye: dim white while swimming, red when warning or biting
   const ex = 32, ey = -6.5;
   if (tele || bite) { G.fillStyle(0xff3b3b, 0.28 * a); G.fillCircle(ex, ey, 7.5); G.fillStyle(0xff3b3b, a); G.fillCircle(ex, ey, 2.7); }
   else { G.fillStyle(EYE, 0.14 * a); G.fillCircle(ex, ey, 5.5); G.fillStyle(EYE, a); G.fillCircle(ex, ey, 1.9); }
-  if (bite) { G.lineStyle(1.5, 0xffffff, 0.35 * a); for (let i = 0; i < 3; i++) G.lineBetween(-46 - i * 6, -8 + i * 8, -78 - i * 10, -8 + i * 8); }   // nota: lineas de velocidad atras en la embestida
+  if (bite) { G.lineStyle(1.5, 0xffffff, 0.35 * a); for (let i = 0; i < 3; i++) G.lineBetween(-46 - i * 6, -8 + i * 8, -78 - i * 10, -8 + i * 8); }   // Speed lines behind the shark during the lunge.
   G.restore();
 }
 function drawBird(G, ox, oy, d, st, time, b) {
@@ -648,7 +657,7 @@ function drawBirdLocal(G, x, y, d, st, time, b) {
   wing(x + d * 1, y - 3, 1.05, -flap * 2);
 }
 
-// nota: decoracion solo visual, se salta con ?look=color
+// Visual-only decoration, skipped with ?look=color.
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function drawWeb(g, x, y, r, sx, sy, alpha) {
   const a = alpha === undefined ? 0.26 : alpha, N = 5, R = 5, ang = [];
@@ -736,7 +745,7 @@ function drawGrate(g, x, y, w, h) {
 }
 
 const HERO_H = 78;
-// nota: v3.0r escala por cuadro. Los cuadros de salto, jalar y celebrar se dibujaron con el personaje mas chico que en reposo/carrera/nado (el pelo mide 0.84 a 0.94 del de idle), asi que se agrandan para que el personaje no cambie de tamano
+// Per-frame scale. The jump, pull and celebrate frames were drawn with a smaller character than idle/run/swim (the hair is 0.84-0.94 of the idle one), so they are scaled up to keep the character the same size.
 const HERO_FIX = { jump1: 1.10, jump2: 1.06, jump3: 1.02, pull0: 1.06, pull1: 1.06, pull2: 1.08, done0: 1.12, done1: 1.15 };
 const PULL_T = 700;
 
@@ -760,7 +769,7 @@ class Level extends Phaser.Scene {
     [[0, 150], [1, 120], [2, 160]].forEach(function (p) { const x = colx(p[0], 1) + 300; back.fillRect(x, p[1], 260, 9); back.fillStyle(0x6b4a32, 0.8); back.fillRect(x - 3, p[1] - 2, 6, 13); back.fillRect(x + 257, p[1] - 2, 6, 13); back.fillStyle(0x4a3424, 0.7); });
     for (let i = 0; i < 5; i++) { const x = 150 + i * (LW / 5) + rnd() * 120; drawBranch(far, x, -4, Math.PI / 2 + (rnd() - 0.5) * 0.3, 22 + rnd() * 22, 2 + rnd(), rnd); }
     [[0, 1, 60], [colx(1, 1), 1, 55], [colx(1, SC) + T, -1, 55], [LW, -1, 50]].forEach(function (w) { drawWeb(webs, w[0], 0, w[2], w[1], 1, 0.2); });
-    // nota: se quitaron los huesos de pescado, las conchas y las redes del piso, estorbaban y no aportaban al juego
+    // Floor decoration (fish bones, shells, nets) was removed because it cluttered the view and added nothing.
     WALLS.forEach(function (wl) { drawSlime(slime, colx(wl.s, wl.c) - 6, GY, T + 12, rnd); });
     PITS.forEach(function (p) { drawSlime(slime, colx(p.s, p.a) - 22, GY, 22, rnd); drawSlime(slime, colx(p.s, p.b) + T, GY, 22, rnd); });
     const tints = [[0x0b0f12, 0.28, null], [0x0f2a1c, 0.16, null], [0x58b4e8, 0.07, 'add']];
@@ -813,8 +822,8 @@ class Level extends Phaser.Scene {
     this.dead = false; this.done = false; this.checkpoint = 0;
     this.hp = HP_MAX; this.hurtUntil = 0; this.knockUntil = 0; this.knockV = 0;
     this.coyote = 0; this.buffer = 0; this.lastPull = 0;
-    // nota: las paredes y los pilares cortan el agua: el agua llega hasta el pilar y no lo pasa, asi no sube al jugador por encima de el
-    const doorDam = LEVEL.goal.s < NSEC - 1 ? [{ s: LEVEL.goal.s, c: LEVEL.goal.c }] : [];   // nota: con seccion despues de la puerta, el agua se queda de este lado
+    // Walls and pillars cut the water: it reaches them but does not pass, so it cannot lift the player over them.
+    const doorDam = LEVEL.goal.s < NSEC - 1 ? [{ s: LEVEL.goal.s, c: LEVEL.goal.c }] : [];   // If there is a section after the door, the water stays on this side of it.
     this.W = makeWater(LW, LOW_H, HIGH_H, WALLS.concat(PLATS, doorDam).map(function (wl) { return [colx(wl.s, wl.c), colx(wl.s, wl.c) + T]; }));
     for (let z = 0; z < NZ; z++) this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0);
     this.zOpen = [0, 0, 0];
@@ -827,7 +836,7 @@ class Level extends Phaser.Scene {
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(8, 24, 36), new Phaser.Display.Color(24, 62, 80), NB, i);
       bg.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1); bg.fillRect(0, i * H / NB, LW, H / NB + 1);
     }
-    if (document.body.classList.contains('color')) {   // nota: grupo de control con el fondo original
+    if (document.body.classList.contains('color')) {   // Control group with the original background.
       bg.fillStyle(0x0c2431, 1);
       for (let x = 0; x < LW; x += 160) bg.fillRect(x + 20, 0, 36, GY);
       bg.lineStyle(1, 0x2a5c72, 0.28);
@@ -896,11 +905,11 @@ class Level extends Phaser.Scene {
       const st = hazardStyle();
       drawSpikes(spikeG, x, yb, w, 1, st);
       this.hazards.push({ r: new Phaser.Geom.Rectangle(x + 4, yb, w - 8, SPIKE_H), kind: 'ceil' });
-      const near = SURGES.some(function (v) { return v.s === c.s && Math.abs(v.c - (c.a + c.b) / 2) <= 5; });   // nota: picos que avisan con la oleada
+      const near = SURGES.some(function (v) { return v.s === c.s && Math.abs(v.c - (c.a + c.b) / 2) <= 5; });   // Ceiling spikes that warn together with the surge.
       this.ceilObjs.push({ x: x, w: w, yb: yb, z: zoneOf(x + w / 2), st: st, warned: false, surge: near });
     }, this);
 
-    // nota: v2.5 pilares de piedra (fila plat) para el parkour con cajas, y minas marinas de pinchos en el piso (M)
+    // Stone pillars (plat row) for the crate parkour, and spiked sea mines on the floor (M).
     this.platRects = [];
     PLATS.forEach(function (pl) {
       const x = colx(pl.s, pl.c), h = pl.h * T, y = GY - h;
@@ -920,7 +929,7 @@ class Level extends Phaser.Scene {
       return { x: mx };
     }, this);
 
-    // nota: trampas del nivel 2, la reja cae y la oleada se carga antes de salir
+    // Level 2 traps: the gate falls and the surge charges before it erupts.
     this.trapG = this.add.graphics().setDepth(3.3);
     this.surgeBusy = false; this.surgeAt = -1e9;
     this.gates = GATES.map(function (g) {
@@ -962,7 +971,7 @@ class Level extends Phaser.Scene {
       if (a && b) { a.linkPartner = b; b.linkPartner = a; }
     }, this);
 
-    // nota: cajas flotantes y compuertas que responden al nivel del agua
+    // Floating crates and gates that react to the water level.
     this.objG = this.add.graphics().setDepth(2.95);
     this.crates = CRATES.map(function (cr) {
       const cx = colx(cr.s, cr.c) + T / 2, w = 36, h = 32;
@@ -978,7 +987,7 @@ class Level extends Phaser.Scene {
     BIRD_CUTS = this.wgates.map(function (wg) { return wg.x + T / 2; }).sort(function (a, b) { return a - b; });
 
     this.gaugeG = this.add.graphics().setDepth(2.9);
-    this.gaugeHud = this.add.graphics().setScrollFactor(0).setDepth(10); this.gaugeA = 0;   // nota: una sola barra del agua fija en pantalla, solo se ve cerca de un tapon
+    this.gaugeHud = this.add.graphics().setScrollFactor(0).setDepth(10); this.gaugeA = 0;   // Single water gauge fixed on screen, only visible near a plug.
     this.stuckT = 0; this.hintPlug = null;
     this.pipeX = []; this.pipeL = [];
     for (let s = 0; s < PIPES.length; s++) {
@@ -1005,7 +1014,7 @@ class Level extends Phaser.Scene {
     LEVEL.coins.forEach(function (k) { addCoin(this, k.s, k.c, k.low ? GY - 14 : k.mid ? GY - 80 : GY - HIGH_H - 20); }, this);
     this.gemObj = this.add.rectangle(colx(LEVEL.gem.s, LEVEL.gem.c) + T / 2, GY - 18, 16, 16, 0x9b5de5).setAngle(45)
       .setStrokeStyle(2, 0xd9b8ff).setDepth(3);
-    // nota: gemas extra (letra g en la fila air), verdes para distinguirlas de la gema principal
+    // Extra gems (letter g in the air row), green to tell them apart from the main gem.
     this.bonusObjs = (LEVEL.bonusGems || []).map(function (bg) {
       const o = this.add.rectangle(colx(bg.s, bg.c) + T / 2, GY - bg.h * T - 20, 14, 14, 0x3ddc97).setAngle(45).setStrokeStyle(2, 0xbaffe3).setDepth(3);
       this.tweens.add({ targets: o, y: o.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -1028,7 +1037,7 @@ class Level extends Phaser.Scene {
     if (!document.body.classList.contains('color')) {
       if (!this.textures.exists('lamp')) {
         const tex = this.textures.createCanvas('lamp', 512, 512), cx = tex.getContext(), gr = cx.createRadialGradient(256, 256, 0, 256, 256, 256);
-        gr.addColorStop(0, 'rgba(2,8,14,0)'); gr.addColorStop(0.45, 'rgba(2,8,14,0)'); gr.addColorStop(0.75, 'rgba(2,8,14,0.2)'); gr.addColorStop(1, 'rgba(2,8,14,0.4)');   // nota: v2.4h mas luz alrededor (antes 0.3/0.62/0.34/0.6)
+        gr.addColorStop(0, 'rgba(2,8,14,0)'); gr.addColorStop(0.45, 'rgba(2,8,14,0)'); gr.addColorStop(0.75, 'rgba(2,8,14,0.2)'); gr.addColorStop(1, 'rgba(2,8,14,0.4)');   // Vignette: more light around the player.
         cx.fillStyle = gr; cx.fillRect(0, 0, 512, 512); tex.refresh();
       }
       this.lamp = this.add.image(W / 2, H / 2, 'lamp').setScrollFactor(0).setDepth(9).setDisplaySize(2300, 2300);
@@ -1080,7 +1089,7 @@ class Level extends Phaser.Scene {
     this.jumpWas = false;
     updateKeysHint(this.padSeen);
 
-    // nota: cinematica inicial del gato en Tutorial y cartel de titulo al entrar a cada nivel
+    // Opening cat cutscene in the Tutorial, and the title banner shown on entering each level.
     this.cutscene = null; this.cutT = 0; this.cutG = this.add.graphics().setDepth(6.2);
     this.hearts = [];
     const skipBtn = document.getElementById('cutskip');
@@ -1099,7 +1108,7 @@ class Level extends Phaser.Scene {
   update(time, delta) {
     const dt = Math.min(delta, 50) / 1000;
 
-    // nota: el tubo echa agua solo si todos los tapones de su tramo estan puestos
+    // A pipe pours water only if every plug in its stretch is plugged in.
     const W = this.W, zOpen = [0, 0, 0], srcs = [], sinks = [];
     this.plugObjs.forEach(function (p) {
       if (!p.open && p.timedDur && p.timedEnd > 0) {
@@ -1113,15 +1122,15 @@ class Level extends Phaser.Scene {
       }
       if (p.open) { zOpen[p.z]++; sinks.push({ x: p.cx, q: WATER.QOUT }); }
     }, this);
-    for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN * ((this.sharkDens || []).some(function (dn) { return zoneOf(dn) === z; }) ? 2 : 1) });   // nota: zona del tiburon larga, el doble de caudal
-    this.surges.forEach(function (v) { if (v.st === 'erupt') srcs.push({ x: v.x, q: SURGE_Q }); });   // nota: la oleada echa agua por la boca
+    for (let z = 0; z < NZ; z++) if (!zOpen[z]) srcs.push({ x: this.pipeX[z], q: WATER.QIN * ((this.sharkDens || []).some(function (dn) { return zoneOf(dn) === z; }) ? 2 : 1) });   // The shark zone is long, so its pipe pours twice as much water.
+    this.surges.forEach(function (v) { if (v.st === 'erupt') srcs.push({ x: v.x, q: SURGE_Q }); });   // The surge pours water through its vent.
     this.zOpen = zOpen;
     W.step(dt, srcs, sinks);
     this.updateObjects(dt, time);
     if (this.gaugeG) {
       this.gaugeG.clear();
       const gh = this.gaugeHud; gh.clear();
-      // nota: barra unica del tapon mas cercano, aparece al acercarte y se desvanece al alejarte
+      // Gauge of the nearest plug: appears when the player gets close and fades when they leave.
       let near = null, nd = 1e9;
       if (GAUGE && !this.cutscene && !this.done) this.plugObjs.forEach(function (p) { const d = Math.abs(p.cx - this.player.x); if (d < nd) { nd = d; near = p; } }, this);
       const want = near && nd < 4 * T ? Phaser.Math.Clamp((4 * T - nd) / T, 0, 1) : 0;
@@ -1169,7 +1178,7 @@ class Level extends Phaser.Scene {
     }
     this.plugG.clear();
     const plg = this.plugG;
-    // nota: tuberias de enlace entre tapones emparejados (B2)
+    // Conduit pipes between linked plug pairs.
     LINKS.forEach(function (lk) {
       const a = this.plugObjs.filter(function (o) { return o.s === lk[0] && o.c === lk[1]; })[0];
       const b = this.plugObjs.filter(function (o) { return o.s === lk[2] && o.c === lk[3]; })[0];
@@ -1341,7 +1350,7 @@ class Level extends Phaser.Scene {
     if (k.left.isDown || k.a.isDown || TOUCH.left || PAD.left) dir -= 1;
     if (k.right.isDown || k.d.isDown || TOUCH.right || PAD.right) dir += 1;
     const wallTop = GY - WALL_H;
-    // nota: seguro contra atravesar paredes (dash o tirones de fps): si el cuerpo queda dentro de una pared sin estar escalando, lo saca por el lado de donde venia
+    // Safety net against passing through walls (dash or frame drops): if the body ends up inside a wall without climbing, it is pushed out on the side it came from.
     if (!this.climb) {
       const self = this;
       WALLS.forEach(function (wl) {
@@ -1357,7 +1366,7 @@ class Level extends Phaser.Scene {
     this.prevPX = this.player.x;
     if (this.climb) {
       const c = this.climb, over = Math.abs(this.player.x - (c.wx + T / 2)) < 12;
-      if (c.ladder) {   // nota: subida por el muro desde el piso para regresar a la zona anterior
+      if (c.ladder) {   // Ladder-like climb up the wall from the floor to go back to the previous zone.
         dir = c.side; this.coyote = 0; this.buffer = 0; b.setVelocityY(-170);
         if (b.bottom <= wallTop - 4) { c.ladder = false; c.t0 = time; b.setVelocityY(-150); }
         else if (time > c.t0 + 3000) this.climb = null;
@@ -1377,23 +1386,23 @@ class Level extends Phaser.Scene {
     const sec = Phaser.Math.Clamp(Math.floor(this.player.x / (SC * T)), 0, NSEC - 1);
     const zn = zoneOf(this.player.x);
     const pLvl = this.lvlAt(this.player.x), surf = this.surfAt(this.player.x);
-    if (this.climb || pLvl < SWIM_EXIT) this.swimSticky = false;   // ojo: histeresis para que no cambie entre nadar y caminar a cada rato
-    // nota: parado sobre una caja no cuenta como nadando, asi se puede saltar desde ella aunque flote
+    if (this.climb || pLvl < SWIM_EXIT) this.swimSticky = false;   // Hysteresis, so the player does not flip between swimming and walking constantly.
+    // Standing on a crate does not count as swimming, so the player can jump from it even if it floats.
     const onCrate = this.crates.some(function (cr) { const top = cr.rect.y - cr.h / 2; return b.bottom >= top - 6 && b.bottom <= top + 6 && b.right > cr.rect.x - cr.w / 2 && b.left < cr.rect.x + cr.w / 2 && b.velocity.y > -60; });
     if (onCrate) this.swimSticky = false;
-    const hopping = time < (this.crateHopUntil || 0);   // nota: salto desde el agua hacia una caja, durante el impulso no se vuelve a flotar
+    const hopping = time < (this.crateHopUntil || 0);   // Jump from the water onto a crate: the player is not floated again during the impulse.
     const floating = !this.climb && !onCrate && !hopping && ((pLvl >= SWIM_ENTER && b.bottom >= surf - 6) || (pLvl >= SWIM_EXIT && !!this.swimSticky));
     if (floating) this.swimSticky = true;
     if (floating && !this.wasFloat) { SFX.splash(); this.burst(this.player.x, surf, 0xdff1ff, 10, 70, -34); this.burst(this.player.x, surf, 0x9ad0ff, 4, 40, -18); }
     this.wasFloat = floating;
     b.setAllowGravity(!floating); this.floatingNow = floating; this.floatSec = zn;
     if (floating) {
-      // nota: los pilares no se pasan nadando: junto a un pilar el agua ya no sube al jugador, y un pilar tapa el paso a quien flota a menos de 48 px por encima de su cima (hay que usar la caja)
+      // Pillars cannot be swum past: next to a pillar the water no longer lifts the player, and a pillar blocks anyone floating less than 48 px above its top (a crate is needed).
       let swimTo = surf - 3 + 10 * (1 - pLvl);
       this.pillarBlock = 0;
       for (let i = 0; i < this.platRects.length; i++) {
         const pl = this.platRects[i];
-        if (b.bottom <= pl.y - 48) continue;   // nota: muy por encima del pilar (agua muy alta), pasa nadando
+        if (b.bottom <= pl.y - 48) continue;   // Far above the pillar (very high water): the player swims past it.
         const px0 = this.player.x, near = Math.abs(px0 - (pl.x + pl.w / 2)) < pl.w / 2 + PW / 2 + 12;
         if (near) swimTo = Math.max(swimTo, b.bottom);
         if (pl.x >= px0 && pl.x - px0 < PW / 2 + 16) this.pillarBlock = 1;
@@ -1403,7 +1412,7 @@ class Level extends Phaser.Scene {
       this.coyote = 0;
     }
 
-    // nota: dash bajo el agua, empuje corto en la direccion que se mira, con recarga y un instante sin dano del tiburon
+    // Underwater dash: a short push in the facing direction, with a cooldown and a moment of shark immunity.
     if (DASH_ON) {
       const dk = this.dashKeys, JD = Phaser.Input.Keyboard.JustDown;
       const dashPress = JD(dk.dx) || JD(dk.dz) || JD(dk.dk) || JD(dk.dl) || JD(dk.dc) || JD(dk.dsh) || TOUCH.dash || PAD.dash;
@@ -1426,7 +1435,7 @@ class Level extends Phaser.Scene {
       }
     }
 
-    if (floating && this.pillarBlock && Math.sign(b.velocity.x) === this.pillarBlock) b.setVelocityX(0);   // nota: tambien frena el dash contra un pilar
+    if (floating && this.pillarBlock && Math.sign(b.velocity.x) === this.pillarBlock) b.setVelocityX(0);   // A dash also stops against a pillar.
     let wallNear = null;
     if (floating && dir && !this.climb) {
       this.climbs.forEach(function (cl) {
@@ -1446,7 +1455,7 @@ class Level extends Phaser.Scene {
       SFX.climb(); log('climb', { section: sec + 1 });
     }
 
-    // nota: regresar a la zona anterior: pegado al muro por su lado de abajo, con agua alta del otro lado, el jugador trepa por el muro como escalera
+    // Going back to the previous zone: pressed against the wall on its lower side with high water on the other side, the player climbs the wall like a ladder.
     this.ladderT = this.ladderT || 0;
     let ladderWall = null;
     if (!this.climb && !floating && dir < 0 && b.blocked.down && !this.dead && time >= this.knockUntil) {
@@ -1467,7 +1476,7 @@ class Level extends Phaser.Scene {
     if (jumpDown && !this.jumpWas) this.buffer = BUFFER_S; else this.buffer -= dt;
     this.jumpWas = jumpDown;
     if (b.blocked.down || b.touching.down) this.coyote = COYOTE_S; else this.coyote -= dt;
-    // nota: nadando junto a una caja flotante, saltar te sube encima de ella
+    // Swimming next to a floating crate, jumping lifts the player on top of it.
     if (this.buffer > 0 && floating && !this.climb && time >= this.knockUntil) {
       const cr = this.crates.filter(function (c) {
         const top = c.rect.y - c.h / 2, dx = Math.abs(c.rect.x - this.player.x);
@@ -1498,7 +1507,7 @@ class Level extends Phaser.Scene {
     }
     if (floating && this.buffer > 0) { this.bounce = 1; this.buffer = 0; this.burst(this.player.x, surf, 0xdff1ff, 5, 36, -20); }
 
-    // nota: cuenta cuanto tiempo lleva el jugador cerca de un tapon que nunca ha jalado
+    // Counts how long the player has been near a plug that was never pulled.
     this.hintPlug = null;
     if (HINT && !this.dead && !this.done) {
       let best = HINT_RANGE;
@@ -1514,7 +1523,7 @@ class Level extends Phaser.Scene {
       p.hint.setPosition(p.cx, p.by - 84); p.hint.setVisible(d < T * 1.1 || hot);
       if (hot) { const k = 0.5 + 0.5 * Math.sin(time / 170); p.hint.setScale(1.3 + 0.7 * k); if (!p.hint.hot) { p.hint.setStrokeStyle(3, 0xffd166); p.hint.hot = true; } }
       else if (p.hint.hot) { p.hint.setScale(1); p.hint.setStrokeStyle(3, 0xbfe3ff); p.hint.hot = false; }
-      const wetBlock = p.open && this.W.at(p.cx) - LOW_H > CLOSE_MAX_H;   // ojo: no se puede tapar mientras sale agua
+      const wetBlock = p.open && this.W.at(p.cx) - LOW_H > CLOSE_MAX_H;   // A plug cannot be closed while water is coming out.
       const locked = time < p.lock || wetBlock, col = locked ? 0x6b7280 : 0x2f80ed;
       if (p.hint.hcol !== col) { p.hint.setFillStyle(col, 0.35); p.hint.hcol = col; }
       if (d < T * 1.1) near = p;
@@ -1526,11 +1535,11 @@ class Level extends Phaser.Scene {
       this.lastPull = time;
       near.pulled = true; this.stuckT = 0; this.hintLogged = false;
       const wasPlugged = !near.open, wetBlock = near.open && this.W.at(near.cx) - LOW_H > CLOSE_MAX_H;
-      const seqLocked = false;   // nota: antes la secuencia completa bloqueaba los tapones y el agua no se podia bajar
+      const seqLocked = false;   // Disabled: a completed sequence used to lock the plugs so the water could not be lowered.
       if (time < near.lock || wetBlock || seqLocked) {
         near.deny = 1; rumble(40, 0.2); SFX.blocked(); log('plug_blocked', { section: near.s + 1, wet: wetBlock });
       } else if (near.seqIdx > 0 && !wasPlugged && near.seqIdx !== this.seqNext) {
-        // nota: orden incorrecto en secuencia de tapones (B5) -> reinicia secuencia
+        // Wrong order in a plug sequence (B5): the sequence resets.
         this.seqFailAt = time + 650; this.seqNext = 1; near.deny = 1;
         SFX.blocked(); rumble(80, 0.3);
         this.plugObjs.forEach(function (op) {
@@ -1590,7 +1599,7 @@ class Level extends Phaser.Scene {
 
     for (let i = this.coinObjs.length - 1; i >= 0; i--) {
       const c = this.coinObjs[i];
-      // nota: la moneda se recoge al tocar el cuerpo del jugador ampliado (mas margen arriba, para alcanzarla con la cabeza al saltar), no solo el centro
+      // A coin is picked up when it touches the player's enlarged body (extra margin on top, so it can be reached with the head when jumping), not only the center.
       const pbd = this.player.body, cpx = Phaser.Math.Clamp(c.x, pbd.left - 6, pbd.right + 6), cpy = Phaser.Math.Clamp(c.y, pbd.top - 14, pbd.bottom + 6);
       if (Phaser.Math.Distance.Between(cpx, cpy, c.x, c.y) < 12) {
         this.coinObjs.splice(i, 1); this.coinCount++; this.coinText.setText(String(this.coinCount)); SFX.coin();
@@ -1618,7 +1627,7 @@ class Level extends Phaser.Scene {
       this.burst(this.flagX[s] + 10, GY - 54, 0x52b788, 12, 70, -40);
     }
     this.eyes.setPosition(this.player.x + this.facing * 5, this.player.y - 6);
-    if (this.player.x > this.goalX - 14) this.finish();   // nota: la puerta esta abajo, flotando se llega al borde de la reja
+    if (this.player.x > this.goalX - 14) this.finish();   // The door is at the bottom, so floating players reach the edge of the grate.
   }
 
   readPad() {
@@ -1633,11 +1642,11 @@ class Level extends Phaser.Scene {
       P.left = ax < -0.35 || bt(14); P.right = ax > 0.35 || bt(15);
       P.jump = bt(0) || bt(12);
       cur.pull = bt(2) || bt(1) || bt(13) || ay > 0.7;
-      cur.dash = bt(5) || bt(7) || bt(4) || bt(6);   // nota: RB, RT, LB o LT (los gatillos llegan como botones 6 y 7)
+      cur.dash = bt(5) || bt(7) || bt(4) || bt(6);   // RB, RT, LB or LT (the triggers arrive as buttons 6 and 7).
       cur.restart = bt(3); cur.ok = bt(0); cur.l = P.left; cur.r = P.right;
       P.pull = cur.pull && !prev.pull; P.dash = cur.dash && !prev.dash; P.restart = cur.restart && !prev.restart; P.ok = cur.ok && !prev.ok;
       P.lEdge = cur.l && !prev.l; P.rEdge = cur.r && !prev.r;
-      if (performance.now() < PADUI.blockUntil) { P.pull = P.restart = P.ok = P.jump = P.dash = false; }   // ojo: ignora el boton que cerro el menu
+      if (performance.now() < PADUI.blockUntil) { P.pull = P.restart = P.ok = P.jump = P.dash = false; }   // Ignore the button that closed the menu.
       if (!this.padSeen) {
         this.padSeen = true;
         updateKeysHint(true);
@@ -1673,6 +1682,7 @@ class Level extends Phaser.Scene {
     }
     if (!grounded) return b.velocity.y < -100 ? 'jump1' : 'jump2';
     if (this.squash > 0.25) return 'jump3';
+    if (time < (this.pushUntil || 0)) return 'vr' + (Math.floor(time / 1000 * 8) % RUN_FRAMES);   // Pushing a crate: slower, heavier steps.
     if (spd > 0.05) return 'vr' + (Math.floor(time / 1000 * 14) % RUN_FRAMES);
     return 'idle' + (Math.floor(time / 600) % 2);
   }
@@ -1690,8 +1700,12 @@ class Level extends Phaser.Scene {
     const name = this.heroFrame(time, b, grounded, spd), m = HERO_META[name], K = ((/^sw/.test(name) && m.wl && !m.tread) ? this.heroK * SWIM_SCALE : this.heroK) * (HERO_FIX[name] || 1);
     const f = this.facing >= 0 ? 1 : -1;
     this.spr.setTexture('h_' + name).setFlipX(f < 0);
-    const sxk = K * (this.dead ? this.deathScaleX : 1), syk = K * (this.dead ? this.deathScaleY : 1);
-    this.spr.setOrigin(f > 0 ? m.ax / m.w : 1 - m.ax / m.w, 1).setScale(sxk, syk).setAngle(this.dead ? this.deathAngle : 0);
+    // Push pose: the body leans toward the crate and pulses slightly with the effort. It is stronger on land than in water.
+    const pushing = !this.dead && time < (this.pushUntil || 0);
+    this.pushLean = (this.pushLean || 0) + ((pushing ? (this.floatingNow ? 7 : 11) : 0) - (this.pushLean || 0)) * 0.25;
+    const effort = this.pushLean > 0.5 ? 1 - 0.02 * Math.sin(time / 90) * (this.pushLean / 11) : 1;
+    const sxk = K * (this.dead ? this.deathScaleX : 1), syk = K * (this.dead ? this.deathScaleY : 1) * effort;
+    this.spr.setOrigin(f > 0 ? m.ax / m.w : 1 - m.ax / m.w, 1).setScale(sxk, syk).setAngle(this.dead ? this.deathAngle : f * this.pushLean);
     const swimming = /^sw/.test(name), sfc = this.surfAt(this.player.x);
     this.dmgInfo = { m: m, K: K, f: f, swimming: swimming, sfc: sfc };
     const wide = swimming && !this.climb, bw = wide ? Math.max(PW, (m.bw || m.w) * K * (m.tread ? TREAD_HIT_W * 0.85 : 0.8)) : PW;
@@ -1706,7 +1720,7 @@ class Level extends Phaser.Scene {
     if (Math.abs(b.width - bw) > 0.5 || Math.abs(b.offset.x - bo) > 0.5) { b.setSize(bw, PH, false); b.setOffset(bo, 0); }
     let sy = swimming ? sfc + (m.wl ? (m.h - m.wl) * K + bob * 0.4 : 9 + bob) : feetY;
     if (m.tread) sy = Math.min(sy, GY);
-    this.dmgInfo.feet = sy;   // nota: donde se dibujan los pies este cuadro, la caja de dano de nadar de pie parte de aqui
+    this.dmgInfo.feet = sy;   // Where the feet are drawn this frame. The damage box of the upright swim starts here.
     const blink = !this.dead && time < this.hurtUntil && Math.floor(time / 90) % 2 === 0 ? 0.35 : 1;
     this.spr.setAlpha(blink); this.sprW.setAlpha(blink);
     const tc = (this.dead || time < (this.hurtFlash || 0)) ? 0xff8a8a : 0xffffff;
@@ -1836,7 +1850,7 @@ class Level extends Phaser.Scene {
     return { flap: e.flap, head: e.head, pitch: e.pitch, bobY: bobY };
   }
 
-  updateEnemies(dt, pb, sec, time) {   // nota: el agua decide cuando son peligrosos
+  updateEnemies(dt, pb, sec, time) {   // Water decides when enemies are dangerous.
     const G = this.enG; G.clear(); this.crabG.clear();
     this.progEl = this.progEl || document.getElementById('prog-dot');
     if (this.progEl) this.progEl.style.left = Math.min(100, Math.max(0, this.player.x / LW * 100)) + '%';
@@ -1850,18 +1864,18 @@ class Level extends Phaser.Scene {
       e.x += e.dir * e.v * (e.vm === undefined ? 1 : e.vm) * dt;
       if (e.x > e.x1 - 20) { e.x = e.x1 - 20; e.dir = -1; } else if (e.x < e.x0 + 20) { e.x = e.x0 + 20; e.dir = 1; }
     };
-    // nota: el pelicano ve al jugador que nada en su zona, lo sigue y se lanza sobre el (antes solo se lanzaba al azar)
+    // The pelican sees a player swimming in its zone, follows and dives at them (it used to dive at random).
     const birdFollow = function (e, tx, mult) {
       const bb = birdBounds(e.z === undefined ? zoneOf(e.x) : e.z, e.sg), lo = bb.lo, hiB = bb.hi;
       const dxb = tx - e.x; e.dir = dxb > 0 ? 1 : -1;
       e.x = Phaser.Math.Clamp(e.x + e.dir * Math.min(e.v * mult * dt, Math.abs(dxb)), lo, hiB);
     };
-    const patrolSoft = function (e) {   // nota: despues de perseguir regresa a su tramo sin teletransportarse
+    const patrolSoft = function (e) {   // After a chase it flies back to its patrol range without teleporting.
       if (e.x > e.x1 - 20 + 0.5 || e.x < e.x0 + 20 - 0.5) { e.dir = e.x > e.x1 - 20 ? -1 : 1; e.x += e.dir * e.v * 1.4 * dt; } else patrolR(e);
     };
     const pxB = this.player.x, pzB = zoneOf(pxB), pSg = birdSegIdx(pxB), playerSwims = !this.dead && this.floatingNow;
     const S = this.shark, den = S.dx;
-    if (SHARK_ON) {   // nota: huecos en el piso donde vive el tiburon, sale de ellos y se mete cuando ya no te ve
+    if (SHARK_ON) {   // Floor dens where the shark lives: it comes out of them and goes back in when it loses sight of the player.
       (this.sharkDens || [den]).forEach(function (dx) {
         G.fillStyle(0x24323f, 1); G.fillEllipse(dx, GY + 1, 66, 20);
         G.fillStyle(0x010305, 1); G.fillEllipse(dx, GY + 2, 54, 14);
@@ -1891,7 +1905,7 @@ class Level extends Phaser.Scene {
         else if (e.st === 'dive') { const p = 1 - Math.max(0, e.tm) / 0.3; e.y = yFly + (yS - yFly) * p * p; if (e.tm <= 0) { e.st = 'stay'; e.tm = 0.35; SFX.splash(); this.burst(e.x, yS, 0x9ad0ff, 8, 60, -60); } }
         else if (e.st === 'stay') { e.y = yS; if (e.tm <= 0) { e.st = 'rise'; e.tm = 0.7; } }
         else { patrolSoft(e); e.y = yFly + (yS - yFly) * (Math.max(0, e.tm) / 0.7); if (e.tm <= 0) { e.st = 'fly'; e.tm = (playerSwims && pzB === z && pSg === e.sg && Math.abs(pxB - e.x) < BIRD_SIGHT) ? 1.2 + Math.random() : 2 + Math.random() * 2.5; } }
-        { const bb = birdBounds(e.z === undefined ? z : e.z, e.sg); e.x = Phaser.Math.Clamp(e.x, bb.lo, bb.hi); }   // nota: tope final, ningun estado deja pasar al pelicano por la pared
+        { const bb = birdBounds(e.z === undefined ? z : e.z, e.sg); e.x = Phaser.Math.Clamp(e.x, bb.lo, bb.hi); }   // Final clamp: no state lets the pelican cross a wall.
         const x = e.x, y = e.y, d = e.dir, diving = e.st === 'dive' || e.st === 'stay';
         if (e.st === 'warn') { G.lineStyle(2, 0xcfe8ff, 0.5); G.strokeEllipse(x, yS, 44 + Math.sin(time / 90) * 8, 8); G.lineStyle(3, 0x070b10, 1); }
         const bv = this.birdVis(e, dt, time, yS, Math.max(0, 1 - Math.abs(this.player.x - e.x) / 700));
@@ -1935,23 +1949,23 @@ class Level extends Phaser.Scene {
     return false;
   }
 
-  // nota: historia del gato, huellas mojadas claras, intro animada y gato junto a la meta (C1, A7, C6)
+  // Cat story: bright wet paw prints, animated intro and the cat next to the goal (C1, A7, C6).
   buildStory() {
     const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
     this.catG = this.add.graphics().setDepth(4.5); this.catSeen = false; this.catMeowed = false;
-    this.catAfterDoor = !!st.endCinema;   // nota: la puerta lleva a la cinematica final de pantalla completa, el gato no se dibuja en el nivel
+    this.catAfterDoor = !!st.endCinema;   // The door leads to the full-screen final cinematic, so the cat is not drawn in the level.
     this.catX = st.cat && !this.catAfterDoor ? this.goalX - 46 : null;
-    // nota: la torre de 4 casillas al final del agua del tiburon la sostiene; el tiburon no pasa de ahi
+    // The 4-tile tower at the end of the shark water holds the water back, and the shark does not go past it.
     const towers = PLATS.filter(function (pl) { return pl.h >= 4 && zoneOf(colx(pl.s, pl.c)) === NZ - 1; }).map(function (pl) { return colx(pl.s, pl.c); });
     this.sharkMaxX = towers.length ? Math.min.apply(null, towers) - 60 : Infinity;
-    // nota: cosas que se pueden trepar nadando con agua alta: las 2 paredes y la torre final
+    // Things that can be climbed by swimming with high water: the 2 walls and the final tower.
     this.climbs = WALLS.map(function (wl) { return { wx: colx(wl.s, wl.c), top: GY - WALL_H }; }).concat(PLATS.filter(function (pl) { return pl.h >= 4 && zoneOf(colx(pl.s, pl.c)) === NZ - 1; }).map(function (pl) { return { wx: colx(pl.s, pl.c), top: GY - pl.h * T }; }));
     if (this.catAfterDoor && LEVEL.shark) this.add.text(colx(Math.min.apply(null, LEVEL.sharkDens.map(function (dn) { return dn.s; })), 1), GY - 200, 'Stand on a crate to hide from the shark', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#cfe8ff' }).setAlpha(0.75).setDepth(5);
     this.catJumpY = 0; this.catFaceOverride = null;
     st.prints.forEach(function (p, i) {
       const x = colx(p.s, p.c) + T / 2 + (i % 2 ? 7 : -7), y = GY + 9 + (i % 2 ? 4 : -2);
       g.fillStyle(0x58b4e8, 0.25); g.fillEllipse(x, y - 1, 15, 10);
-      g.fillStyle(0xdff1ff, 0.85); g.fillEllipse(x, y, 10, 7);   // nota: almohadilla mas visible
+      g.fillStyle(0xdff1ff, 0.85); g.fillEllipse(x, y, 10, 7);   // More visible paw pad.
       [[-5.5, -5], [-2, -7], [2, -7], [5.5, -5]].forEach(function (t) { g.fillCircle(x + t[0] + 1, y + t[1] + 1.5, 2.0); });
     });
   }
@@ -1959,11 +1973,11 @@ class Level extends Phaser.Scene {
   drawCatAt(g, x, y, face, sw, h, blink, glow, body) {
     const bc = body || 0x070b10;
     g.fillStyle(bc, 1);
-    g.fillEllipse(x, y - 12 - h / 2, 22, 26 + h);                          // cuerpo
-    g.fillCircle(x + face * 2, y - 30 - h, 9);                              // cabeza
+    g.fillEllipse(x, y - 12 - h / 2, 22, 26 + h);                          // body
+    g.fillCircle(x + face * 2, y - 30 - h, 9);                              // head
     g.fillTriangle(x + face * 2 - 8, y - 34 - h, x + face * 2 - 5, y - 44 - h, x + face * 2 - 1, y - 36 - h);
     g.fillTriangle(x + face * 2 + 8, y - 34 - h, x + face * 2 + 5, y - 44 - h, x + face * 2 + 1, y - 36 - h);
-    g.lineStyle(4, bc, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // cola que se mece
+    g.lineStyle(4, bc, 1); g.beginPath(); g.moveTo(x - face * 9, y - 6);   // swaying tail
     g.lineTo(x - face * 18, y - 10 - h); g.lineTo(x - face * 20 + sw * 0.4, y - 22 - h - (h > 0 ? 8 : 0)); g.lineTo(x - face * 16 + sw, y - 30 - h - (h > 0 ? 10 : 0)); g.strokePath();
     if (!blink) {
       g.fillStyle(0xe3f06a, 1); g.fillCircle(x + face * 2 - 3.5, y - 31 - h, 2.0); g.fillCircle(x + face * 2 + 3.5, y - 31 - h, 2.0);
@@ -1990,18 +2004,18 @@ class Level extends Phaser.Scene {
     }
   }
 
-  // nota: icono del dash junto a la vida + animacion de enseñanza la primera vez (C5)
+  // Dash icon next to the health bar, plus a teaching animation the first time (C5).
   drawDash(time) {
     const g = this.dashG, t = this.dashTxt; g.clear();
     if (!DASH_ON) { t.setVisible(false); return; }
     const cx = 28, cy = 84, r = 13, wet = this.floatingNow, cd = this.dashCd, ready = cd <= 0;
     const key = PADUI.active ? PADUI.glyph('dash') : 'X / Shift';
-    const teach = SHOW_KEYS_HINT && !this.dashUsed && !this.cutscene && !this.dead && !this.done;   // nota: el texto y la flecha del dash tambien explican controles, se apagan con SHOW_KEYS_HINT
+    const teach = SHOW_KEYS_HINT && !this.dashUsed && !this.cutscene && !this.dead && !this.done;   // The dash text and arrow also explain controls, so they are turned off with SHOW_KEYS_HINT.
     if (teach && wet) {
       const pulse = 0.5 + 0.5 * Math.sin(time / 140);
       t.setText('Dash  ' + key + '  \u27A4').setVisible(true).setAlpha(0.75 + 0.25 * pulse);
       g.lineStyle(2.5, 0x7dd3fc, 0.4 + 0.5 * pulse); g.strokeCircle(cx, cy, r + 5 + pulse * 4);
-      // nota: flecha animada junto al jugador bajo el agua hasta que haga su primer dash
+      // Animated arrow next to the underwater player until the first dash.
       const sx = this.player.x - this.cameras.main.scrollX + this.facing * (34 + pulse * 14);
       const sy = this.player.y - this.cameras.main.scrollY - 24;
       g.lineStyle(2.5, 0x7dd3fc, 0.85);
@@ -2028,7 +2042,7 @@ class Level extends Phaser.Scene {
     if (time < this.dashFlash) { const k = (this.dashFlash - time) / 450; g.lineStyle(3, 0xffffff, k); g.strokeCircle(cx, cy, r + 3 + (1 - k) * 8); }
   }
 
-  // nota: cajas flotantes (B1) y compuertas de nivel de agua (B4)
+  // Floating crates (B1) and water-level gates (B4).
   updateObjects(dt, time) {
     const G = this.objG; if (!G) return; G.clear();
     this.crates.forEach(function (cr) {
@@ -2039,7 +2053,7 @@ class Level extends Phaser.Scene {
       const dy = targetCenterY - cr.rect.y;
       cr.rect.body.setVelocityY(Phaser.Math.Clamp(dy * 12, -260, 260));
       const x = cr.rect.x, y = cr.rect.y, hw = cr.w / 2, hh = cr.h / 2;
-      // nota: animacion de empuje, la caja se inclina hacia donde la empujan, tiembla y da saltitos mientras se mueve
+      // Push animation: the crate tilts toward the push direction, shakes and hops while it moves.
       cr.lean = (cr.lean || 0) + ((cr.moving ? (cr.dir || 1) * 0.1 : 0) - (cr.lean || 0)) * Math.min(1, dt * 14);
       const wob = cr.moving ? Math.sin(time / 45) * 0.035 : 0, hop = cr.moving ? -Math.abs(Math.sin(time / 95)) * 2 : 0;
       G.save(); G.translateCanvas(x, y + hh + hop); G.rotateCanvas(cr.lean + wob);
@@ -2067,7 +2081,7 @@ class Level extends Phaser.Scene {
       G.fillStyle(0x233442, 0.9); G.fillRect(gx + 3, 0, T - 6, bt);
       G.lineStyle(3, 0x58b4e8, 0.75); G.lineBetween(gx + 6, Math.max(10, bt - 10), gx + T - 6, Math.max(10, bt - 10));
       G.lineStyle(2, 0x7a8791, 0.9); G.strokeRect(gx + 3, 0, T - 6, bt);
-      // nota: tubo flotador lateral conectado a la compuerta para mostrar que el agua la levanta
+      // Side float tube connected to the gate, to show that the water lifts it.
       const fx = gx - 12, fy = GY - lv * HIGH_H - 6;
       G.fillStyle(0x06121a, 0.65); G.fillRect(fx - 4, GY - HIGH_H - 12, 8, HIGH_H + 12);
       G.lineStyle(1.5, 0x9ad0ff, 0.6); G.strokeRect(fx - 4, GY - HIGH_H - 12, 8, HIGH_H + 12);
@@ -2076,7 +2090,7 @@ class Level extends Phaser.Scene {
     }, this);
   }
 
-  // nota: el jugador empuja la caja caminando contra ella; sobre agua alta flota y cruza fosas, con agua baja no pasa de un borde
+  // The player pushes a crate by walking into it. On high water it floats and crosses pits; on low water it stops at a ledge.
   pushCrate(cr, dt, time) {
     const r = cr.rect, hw = cr.w / 2, pb = this.player.body, dirIn = this.inputDir || 0, lv = this.lvlAt(r.x);
     const floating = lv > 0.35;
@@ -2085,33 +2099,35 @@ class Level extends Phaser.Scene {
       if (nx - hw < 0 || nx + hw > LW) return true;
       if (WALLS.some(function (wl) { const wx = colx(wl.s, wl.c); return nx + hw > wx && nx - hw < wx + T; })) return true;
       if (scene.wgates.some(function (wg) { return wg.open < 0.85 && nx + hw > wg.x && nx - hw < wg.x + T; })) return true;
-      if (scene.platRects.some(function (pl) { return nx + hw > pl.x && nx - hw < pl.x + pl.w && r.y + cr.h / 2 > pl.y + 2; })) return true;   // nota: no pasa por dentro de un pilar
+      if (scene.platRects.some(function (pl) { return nx + hw > pl.x && nx - hw < pl.x + pl.w && r.y + cr.h / 2 > pl.y + 2; })) return true;   // A crate cannot go inside a pillar.
       if (!floating && pitAt(nx)) return true;
-      if (scene.catAfterDoor && nx + hw > scene.goalX - 6) return true;   // nota: las cajas no pasan la puerta
+      if (scene.catAfterDoor && nx + hw > scene.goalX - 6) return true;   // Crates cannot pass the door.
       return false;
     };
     cr.moving = false;
     if (dirIn && !this.dead && !this.cutscene && !this.done) {
       const dx = r.x - this.player.x, side = dx > 0 ? 1 : -1;
-      const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // nota: si el jugador ya va por arriba de la caja (salto) no la empuja
+      const vOverlap = pb.bottom > r.y - cr.h / 2 + 14 && pb.top < r.y + cr.h / 2 - 8;   // If the player is already above the crate (jumping), it is not pushed.
       if (side === dirIn && Math.abs(dx) < hw + pb.width / 2 + 7 && vOverlap) {
         const nx = r.x + dirIn * PUSH_V * dt;
-        if (!blocked(nx, this)) { r.x = nx; cr.moving = true; cr.dir = dirIn; }
+        if (!blocked(nx, this)) { r.x = nx; cr.moving = true; cr.dir = dirIn; this.pushUntil = time + 140; }   // Keeps the player's push pose on for a moment, so it does not flicker between frames.
       }
     }
-    // nota: si el agua baja con la caja encima de una fosa, se desliza al borde mas cercano
+    // If the water drops while a crate is over a pit, it slides to the nearest edge.
     if (!floating && pitAt(r.x)) {
       const p = PITS.filter(function (q) { const x0 = colx(q.s, q.a), x1 = colx(q.s, q.b) + T; return r.x > x0 - 4 && r.x < x1 + 4; })[0];
       const mid = (colx(p.s, p.a) + colx(p.s, p.b) + T) / 2; r.x += (r.x < mid ? -1 : 1) * 140 * dt;
     }
     if (cr.moving && time - (cr.lastDust || 0) > 110) { cr.lastDust = time; this.burst(r.x - cr.dir * hw, r.y + cr.h / 2 - 2, 0xb8c4d0, 1, 14, -8); }
+    // Underwater the push leaves a trail of bubbles instead of dust.
+    if (cr.moving && this.floatingNow && time - (cr.lastBubble || 0) > 160) { cr.lastBubble = time; this.burst(r.x - dirIn * hw, r.y + cr.h / 4, 0xbfe3ff, 1, 12, -20); }
     if (cr.moving && time - (cr.lastPush || 0) > 260) {
       cr.lastPush = time; SFX.step(false); this.burst(r.x - dirIn * hw, r.y + cr.h / 2, 0xb8c4d0, 2, 18, -6);
       if (!cr.pushLogged) { cr.pushLogged = true; log('crate_push', { section: cr.s + 1 }); }
     }
   }
 
-  // nota: banderas de checkpoint animadas y arco de salida (C3)
+  // Animated checkpoint flags and exit arch (C3).
   drawFlagsAndGoal(time) {
     const g = this.flagG; if (!g) return; g.clear();
     this.flagX.forEach(function (x, i) {
@@ -2142,8 +2158,8 @@ class Level extends Phaser.Scene {
     g.fillStyle(0xffd60a, 1); g.fillTriangle(gx + 4, GY - 70, gx + 4, GY - 46, gx + 34, GY - 58 + gwv);
   }
 
-  // nota: cinematica inicial donde el gato escapa por una reja rota (C1)
-  // nota: cinematica de pantalla completa antes del Tutorial (calle bajo la lluvia, el gato se mete a la alcantarilla); se salta con espacio, E, A o el boton
+  // Opening cinematic where the cat escapes through a broken grate (C1).
+  // Full-screen cinematic before the Tutorial (street in the rain, the cat goes into the sewer). It is skipped with Space, E, A or the button.
   startIntro() {
     this.cutscene = 'intro'; this.cutT = 0;
     this.cin = { meow: false, clink: false, rattle: false, slam: false, splash: false, shake: false, run: 0 };
@@ -2183,7 +2199,7 @@ class Level extends Phaser.Scene {
     }
   }
 
-  // nota: cinematica final de pantalla completa, igual que la del tutorial: la misma calle al amanecer, el gato espera bajo el farol y se reencuentran
+  // Final full-screen cinematic, like the tutorial one: the same street at dawn, the cat waits under the street lamp and they are reunited.
   startOutroCinema() {
     this.cutscene = 'outro'; this.cutT = 0; this.outroCinema = true;
     this.done = true; this.finalMs = this.time.now - this.startTime;
@@ -2206,9 +2222,9 @@ class Level extends Phaser.Scene {
   updateOutroCinema(dt, time) {
     const t = this.cutT, g = this.cinG, c = this.cin; if (!g) return;
     const W_ = 960, H_ = 540, GYc = 410, lx = 720, ox = 150;
-    const clamp = Phaser.Math.Clamp, k = clamp((t - 2.5) / 6, 0, 1);   // nota: k = cuanto ha amanecido
+    const clamp = Phaser.Math.Clamp, k = clamp((t - 2.5) / 6, 0, 1);   // k = how far the dawn has progressed.
     g.clear();
-    // cielo: de noche a amanecer
+    // sky: night to dawn
     for (let i = 0; i < 18; i++) {
       const night = mixColor(0x0a1626, 0x25445f, i / 17), dawn = mixColor(0x1d3557, 0xf4b676, i / 17);
       g.fillStyle(mixColor(night, dawn, k), 1); g.fillRect(0, i * 24, W_, 25);
@@ -2222,20 +2238,20 @@ class Level extends Phaser.Scene {
     }
     g.fillStyle(mixColor(0x13212d, 0x3a4a5c, k), 1); g.fillRect(0, GYc, W_, H_ - GYc); g.fillStyle(mixColor(0x2a3f52, 0x7a8ea0, k), 1); g.fillRect(0, GYc, W_, 3);
     g.fillStyle(0x1d3345, 0.35); for (let q = 0; q < 6; q++) g.fillRect(40 + q * 160, GYc + 30 + (q % 3) * 22, 90, 2);
-    // farol: el mismo de la cinematica del inicio, se apaga al amanecer
+    // street lamp: same as the opening cinematic, switched off at dawn
     const lampA = 1 - 0.75 * k;
     g.fillStyle(0xffe9a8, 0.07 * lampA); g.fillTriangle(lx, 150, lx - 150, GYc, lx + 150, GYc);
     g.fillStyle(0xffe9a8, 0.1 * lampA); g.fillTriangle(lx, 150, lx - 90, GYc, lx + 90, GYc);
     g.fillStyle(0xffe9a8, 0.12 * lampA); g.fillEllipse(lx, GYc + 8, 280, 24);
     g.fillStyle(0x0b141c, 1); g.fillRect(lx - 4, 150, 8, GYc - 150); g.fillRect(lx - 18, 142, 36, 10);
     g.fillStyle(0xfff2c4, 0.95 * lampA); g.fillCircle(lx, 154, 5); g.fillStyle(0xffe9a8, 0.2 * lampA); g.fillCircle(lx, 154, 16);
-    // salida de la alcantarilla a la izquierda: muro con un tubo abierto
+    // sewer exit on the left: a wall with an open pipe
     g.fillStyle(0x16222d, 1); g.fillRect(0, GYc - 130, ox - 10, 132);
     g.fillStyle(0x24323f, 1); g.fillRect(ox - 22, GYc - 130, 12, 132);
     g.fillStyle(0x010305, 1); g.fillRoundedRect(8, GYc - 104, ox - 44, 106, { tl: 38, tr: 38, bl: 0, br: 0 });
     g.lineStyle(2, 0x3a4c5b, 1); g.strokeRoundedRect(8, GYc - 104, ox - 44, 106, { tl: 38, tr: 38, bl: 0, br: 0 });
-    g.fillStyle(0x58b4e8, 0.4); g.fillRect(14, GYc - 3, ox - 56, 3);   // hilo de agua que sale del tubo
-    // personajes
+    g.fillStyle(0x58b4e8, 0.4); g.fillRect(14, GYc - 3, ox - 56, 3);   // thread of water coming out of the pipe
+    // characters
     const ease = function (u) { return u * u * (3 - 2 * u); };
     let hxp = 70, name = (Math.floor(t / 0.9) % 2) ? 'idle1' : 'idle0', walking = false;
     if (t >= 1.0 && t < 3.6) { hxp = 70 + (t - 1.0) * 150; walking = true; }
@@ -2245,7 +2261,7 @@ class Level extends Phaser.Scene {
     if (walking) name = 'vr' + (Math.floor(t * 14) % RUN_FRAMES);
     const m = HERO_META[name];
     this.cinHero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(this.heroK * 1.3 * (HERO_FIX[name] || 1)).setPosition(hxp, GYc + 2).setAngle(0).setVisible(t >= 0.9);
-    // gato
+    // cat
     const cc = this.cinCat, rim = this.cinCatRim; cc.clear(); rim.clear();
     let cx = lx, cy = GYc, face = t < 5.0 ? 1 : -1, h = 0, held = false;
     if (t >= 5.5 && t < 6.7) { const u = (t - 5.5) / 1.2; cx = lx - (lx - (hxp + 70)) * ease(u); cy = GYc - Math.abs(Math.sin(u * Math.PI * 4)) * 16; h = 6; }
@@ -2256,20 +2272,20 @@ class Level extends Phaser.Scene {
     rim.setPosition(cx, cy).setScale(1.3 * 1.1 * face, 1.3 * 1.1);
     this.drawCatAt(cc, 0, 0, 1, sw, h, held && Math.floor(time / 700) % 2 === 0, held ? 0.2 : 0.06, mixColor(0x0b121a, 0x2a2420, k));
     cc.setPosition(cx, cy).setScale(1.3 * face, 1.3);
-    // lluvia que para
+    // rain that stops
     const rain = clamp(1 - (t - 1.5) / 2.2, 0, 1);
     if (rain > 0) {
       g.lineStyle(1.2, 0xaed4ee, 0.32 * rain);
       for (let i = 0; i < 110; i++) { const rx = ((i * 83) % 1000 + time * 0.12) % 1000 - 20, ry = ((i * 61) % 560 + time * 0.9) % 560 - 10; g.lineBetween(rx, ry, rx - 4, ry + 16); }
     }
-    // corazones
+    // hearts
     if (t > 7.5) for (let i = 0; i < 9; i++) {
       const ph = (((t - 7.5) * 0.7) + i * 0.29) % 1, hx = hxp + 14 + Math.sin(i * 2.3 + ph * 6) * 26, hy = GYc - 100 - ph * 64, a = Math.min(1, ph * 6) * (1 - ph);
       g.fillStyle(0xff6b8b, a); g.fillCircle(hx - 4, hy, 4.2); g.fillCircle(hx + 4, hy, 4.2); g.fillTriangle(hx - 8, hy + 1, hx + 8, hy + 1, hx, hy + 10);
     }
-    // barras de cine
+    // cinema bars
     g.fillStyle(0x000000, 1); g.fillRect(0, 0, W_, 54); g.fillRect(0, H_ - 54, W_, 54);
-    // subtitulos y globos
+    // subtitles and speech bubbles
     const sub = function (a, b) { return t > a && t < b ? Math.min(1, (t - a) / 0.4, (b - t) / 0.4) : 0; };
     let line = '', al = 0;
     if (sub(1.2, 3.8) > 0) { line = 'The drain led back to the street.'; al = sub(1.2, 3.8); }
@@ -2278,7 +2294,7 @@ class Level extends Phaser.Scene {
     this.cinText.setText(line).setAlpha(al);
     const bubA = sub(3.9, 4.9), bubB = sub(5.1, 6.1);
     this.cinBub.setText(bubA > 0 ? '!' : (bubB > 0 ? 'Meow!' : '')).setAlpha(Math.max(bubA, bubB)).setPosition(bubA > 0 ? hxp + 8 : cx - 30, bubA > 0 ? GYc - 118 : GYc - 84);
-    // sonidos en su momento
+    // sounds at the right moments
     if (t > 1.0 && !c.grate) { c.grate = true; SFX.rattle(); }
     if (walking && time - c.step > 270) { c.step = time; SFX.step(true); }
     if (t > 5.0 && !c.meow1) { c.meow1 = true; SFX.meow(); }
@@ -2292,7 +2308,7 @@ class Level extends Phaser.Scene {
     if (this.catAfterDoor) { this.startOutroCinema(); return; }
     this.cutscene = 'outro'; this.cutT = 0;
     this.done = true; this.finalMs = this.time.now - this.startTime;
-    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(!!this.catAfterDoor);   // nota: si el gato esta despues de la puerta el jugador cae al piso y camina
+    this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(!!this.catAfterDoor);   // If the cat is after the door, the player falls to the floor and walks.
     this.floatingNow = false; this.swimSticky = false; this.reunion = null;
     SFX.meow();
     const sk = document.getElementById('cutskip'); if (sk) sk.style.display = 'block';
@@ -2309,7 +2325,7 @@ class Level extends Phaser.Scene {
       const t = this.cutT;
       if (this.outroCinema) { this.updateOutroCinema(dt, time); return; }
       if (this.catX !== null && this.catAfterDoor) {
-        // nota: 1) se abre la puerta, 2) el jugador camina hacia el gato, 3) el gato salta y salen corazones
+        // 1) the door opens, 2) the player walks toward the cat, 3) the cat jumps and hearts appear.
         const bd = this.player.body, target = this.catX - 34;
         this.floatingNow = false; this.swimSticky = false;
         if (t < 1.4) bd.setVelocityX(0);
@@ -2339,7 +2355,7 @@ class Level extends Phaser.Scene {
     const t = this.cutT, g = this.cinG, c = this.cin; if (!g) return;
     const W_ = 960, H_ = 540, GYc = 410, lx = 240, dx0 = 760, ease = function (u) { return u * u * (3 - 2 * u); };
     g.clear();
-    // cielo, edificios con ventanas y calle mojada
+    // sky, buildings with windows and wet street
     for (let i = 0; i < 18; i++) { g.fillStyle(mixColor(0x0a1626, 0x25445f, i / 17), 1); g.fillRect(0, i * 24, W_, 25); }
     for (let i = 0; i < 14; i++) {
       const bx = i * 72 - 10, bh = 90 + ((i * 47) % 7) * 22;
@@ -2348,47 +2364,47 @@ class Level extends Phaser.Scene {
     }
     g.fillStyle(0x13212d, 1); g.fillRect(0, GYc, W_, H_ - GYc); g.fillStyle(0x2a3f52, 1); g.fillRect(0, GYc, W_, 3);
     g.fillStyle(0x1d3345, 0.35); for (let k = 0; k < 6; k++) g.fillRect(40 + k * 160, GYc + 30 + (k % 3) * 22, 90, 2);
-    // farol
+    // street lamp
     const fl = (Math.sin(time / 90) * Math.sin(time / 37) > 0.93) ? 0.5 : 1;
     g.fillStyle(0xffe9a8, 0.07 * fl); g.fillTriangle(lx, 150, lx - 150, GYc, lx + 150, GYc);
     g.fillStyle(0xffe9a8, 0.1 * fl); g.fillTriangle(lx, 150, lx - 90, GYc, lx + 90, GYc);
     g.fillStyle(0xffe9a8, 0.12 * fl); g.fillEllipse(lx, GYc + 8, 280, 24);
     g.fillStyle(0x0b141c, 1); g.fillRect(lx - 4, 150, 8, GYc - 150); g.fillRect(lx - 18, 142, 36, 10);
     g.fillStyle(0xfff2c4, 0.95 * fl); g.fillCircle(lx, 154, 5); g.fillStyle(0xffe9a8, 0.2 * fl); g.fillCircle(lx, 154, 16);
-    // alcantarilla: la rejilla cede en la ultima parte
+    // sewer: the grate gives way in the last part
     const hole = Phaser.Math.Clamp((t - 10.2) / 1.0, 0, 1), hx = dx0 - 48 - hole * 44, hw = 96 + hole * 88, hh = 14 + hole * 30;
     if (t > 4.2 && t < 8.6) { g.fillStyle(0x58b4e8, 0.1 + 0.06 * Math.sin(time / 120)); g.fillEllipse(dx0, GYc + 12, 150, 26); }
     g.fillStyle(0x010305, 1); g.fillRoundedRect(hx, GYc + 6, hw, hh, 4);
-    if (t > 4.4 && t < 5.7 && Math.floor(t * 6) % 7 !== 0) { g.fillStyle(0xdfe8ee, 0.85); g.fillCircle(dx0 - 12, GYc + 13, 2.4); g.fillCircle(dx0 + 12, GYc + 13, 2.4); }   // nota: dos ojos en la oscuridad
+    if (t > 4.4 && t < 5.7 && Math.floor(t * 6) % 7 !== 0) { g.fillStyle(0xdfe8ee, 0.85); g.fillCircle(dx0 - 12, GYc + 13, 2.4); g.fillCircle(dx0 + 12, GYc + 13, 2.4); }   // two eyes in the dark
     if (hole < 0.15) { g.lineStyle(2, 0x5b6b78, 0.95); for (let bx = -40; bx <= 40; bx += 10) g.lineBetween(dx0 + bx, GYc + 6, dx0 + bx, GYc + 20); }
     g.lineStyle(2, 0x2c3b47, 1); g.strokeRoundedRect(hx, GYc + 6, hw, hh, 4);
     if (hole > 0 && hole < 1) { g.fillStyle(0x2c3b47, 1); for (let k = 0; k < 6; k++) g.fillRect(dx0 - 60 + k * 22 + Math.sin(k * 3) * 6, GYc + 2 - Math.abs(Math.sin(t * 9 + k)) * 12 * (1 - hole), 6, 4); }
-    // gato
+    // cat
     const cc = this.cinCat; cc.clear();
     let cx = 330, cy = GYc, sx = 1, sy = 1, h = 0, face = t < 4.2 ? -1 : 1, show = t < 9.2;
     if (t >= 5.4 && t < 6.2) { h = -3 + Math.sin(time / 40) * 1.2; }
     if (t >= 6.2 && t < 8.5) { const u = (t - 6.2) / 2.3; cx = 330 + (dx0 - 330) * u; cy = GYc - Math.abs(Math.sin(u * Math.PI * 7)) * 18; h = 6; }
     if (t >= 8.5) { const q = Math.min(1, (t - 8.5) / 0.7); cx = dx0; cy = GYc + 8 * q; sy = 1 - 0.85 * q; sx = 1 + 0.4 * q; h = 6; }
     const rim = this.cinCatRim; rim.clear();
-    if (show) {   // nota: borde claro para que la silueta del gato se lea sobre la noche
+    if (show) {   // light outline so the cat's silhouette reads against the night.
       this.drawCatAt(rim, 0, 0, 1, Math.sin(time / 150) * 7, h, true, 0.01, 0x8fb0c8);
       rim.setPosition(cx, cy).setScale(1.3 * 1.1 * sx * face, 1.3 * 1.1 * sy).setVisible(true);
       this.drawCatAt(cc, 0, 0, 1, Math.sin(time / 150) * 7, h, false, 0.06, 0x0b121a);
       cc.setPosition(cx, cy).setScale(1.3 * sx * face, 1.3 * sy).setVisible(true);
     } else { cc.setVisible(false); rim.setVisible(false); }
-    // heroe
+    // hero
     const K = this.heroK * 1.3, hero = this.cinHero; let name = (Math.floor(t / 0.9) % 2) ? 'idle1' : 'idle0', hxp = 250, hyp = GYc + 2, rot = 0, hv = t < 11.9;
     if (t >= 6.5 && t < 8.9) { hxp = 250 + (t - 6.5) * 190; name = 'vr' + (Math.floor((t - 6.5) * 14) % RUN_FRAMES); }
     else if (t >= 8.9) hxp = 250 + 2.4 * 190;
     if (t >= 10.5) { const f = t - 10.5; hyp = GYc + 2 + 450 * f * f; rot = f * 3.2; name = 'jump2'; hxp += f * 40; }
     const m = HERO_META[name]; hero.setTexture('h_' + name).setOrigin(m.ax / m.w, 1).setScale(K * (HERO_FIX[name] || 1)).setPosition(hxp, hyp).setAngle(rot * 57.3).setVisible(hv);
-    // lluvia por encima
+    // rain on top
     g.lineStyle(1.2, 0xaed4ee, 0.32);
     for (let i = 0; i < 110; i++) { const rx = ((i * 83) % 1000 + time * 0.12) % 1000 - 20, ry = ((i * 61) % 560 + time * 0.9) % 560 - 10; g.lineBetween(rx, ry, rx - 4, ry + 16); }
     g.fillStyle(0xaed4ee, 0.22); for (let i = 0; i < 16; i++) { const k = ((time / 260 + i * 0.37) % 1); g.fillEllipse(((i * 151) % 900) + 30, GYc + 12 + (i % 5) * 20, 4 + k * 12, 1 + k * 2); }
-    // barras de cine
+    // cinema bars
     g.fillStyle(0x000000, 1); g.fillRect(0, 0, W_, 54); g.fillRect(0, H_ - 54, W_, 54);
-    // subtitulos y globos
+    // subtitles and speech bubbles
     const sub = function (a, b) { return t > a && t < b ? Math.min(1, (t - a) / 0.4, (b - t) / 0.4) : 0; };
     let line = '', al = 0;
     if (sub(0.9, 3.9) > 0) { line = 'A rainy night. At least my cat is with me.'; al = sub(0.9, 3.9); }
@@ -2397,7 +2413,7 @@ class Level extends Phaser.Scene {
     this.cinText.setText(line).setAlpha(al);
     const bub = sub(6.6, 7.8) > 0 ? 'Wait!' : (sub(10.2, 10.9) > 0 ? '!' : '');
     this.cinBub.setText(bub).setAlpha(Math.max(sub(6.6, 7.8), sub(10.2, 10.9))).setPosition(hxp + 8, GYc - 118);
-    // sonidos y efectos en su momento
+    // sounds and effects at the right moments
     if (t > 5.4 && !c.meow) { c.meow = true; SFX.meow(); }
     if (t > 4.4 && !c.clink) { c.clink = true; SFX.rattle(); }
     if (t > 8.5 && !c.rattle) { c.rattle = true; SFX.rattle(); }
@@ -2410,13 +2426,13 @@ class Level extends Phaser.Scene {
     if (t >= 13.3) this.skipCutscene();
   }
 
-  // nota: tiburon que persigue, nada pegado a la superficie, avisa (aleta + aro + ojo rojo) y embiste; el dash lo esquiva
+  // Chasing shark: swims near the surface, warns (fin + ring + red eye) and lunges. The dash dodges it.
   updateChase(dt, pb, sec, time, hit) {
     const S = this.shark, px = this.player.x, G = this.enG;
     const sfAt = function (sc, x) { return sc.surfAt(x); };
     const hiP = this.lvlAt(px), pz = zoneOf(px);
     const densAll = this.sharkDens || [S.dx], densHere = densAll.filter(function (d) { return zoneOf(d) === pz; });
-    const sharkZ = S.st === 'hide' ? (densHere.length ? pz : -1) : (S.z !== undefined ? S.z : 2);   // nota: solo aparece en una zona que tenga cueva
+    const sharkZ = S.st === 'hide' ? (densHere.length ? pz : -1) : (S.z !== undefined ? S.z : 2);   // It only appears in a zone that has a den.
     const inZone = this.floatingNow && this.floatSec === sharkZ && hiP > 0.6;
     S.tm -= dt; S.rest -= dt;
     if (S.st === 'hide') {
@@ -2429,13 +2445,13 @@ class Level extends Phaser.Scene {
       }
     } else {
       const wl = this.lvlAt(S.x);
-      const sinkNow = function (sc) {   // nota: nada hasta el hueco mas cercano de su zona y se mete en el
+      const sinkNow = function (sc) {   // Swims to the nearest den in its zone and goes into it.
         S.st = 'fade'; S.fph = 'go'; S.fT = 0;
         const dz = densAll.filter(function (dd) { return zoneOf(dd) === S.z; }), cand = dz.length ? dz : [S.dx];
         S.fden = cand.reduce(function (a, b2) { return Math.abs(b2 - S.x) < Math.abs(a - S.x) ? b2 : a; });
       };
-      if (S.st !== 'fade' && wl < 0.4) sinkNow(this);   // nota: sin agua el tiburon se hunde y se va
-      if (S.st !== 'fade') S.dep = Math.max(0, (S.dep === undefined ? 0 : S.dep) - dt / 0.7);   // nota: al aparecer sube desde el fondo
+      if (S.st !== 'fade' && wl < 0.4) sinkNow(this);   // Without water the shark sinks and leaves.
+      if (S.st !== 'fade') S.dep = Math.max(0, (S.dep === undefined ? 0 : S.dep) - dt / 0.7);   // When it appears it rises from the bottom.
       if (S.st === 'fade') {
         if (S.fph === 'go') {
           const dd = S.fden - S.x; S.d = dd > 0 ? 1 : -1; S.fT += dt;
@@ -2449,8 +2465,8 @@ class Level extends Phaser.Scene {
       else if (S.st === 'chase') {
         const dist = Math.abs(px - S.x); S.d = px > S.x ? 1 : -1;
         const v = CHASE_V + (CHASE_FAST - CHASE_V) * Phaser.Math.Clamp((dist - 200) / 200, 0, 1);
-        S.x += S.d * Math.min(v * dt, this.floatingNow ? Math.max(0, dist - 55) : dist);   // nota: ya no se encima con el jugador entre mordidas
-        // nota: si ya no te ve (saliste del agua o de su zona) se mete al fondo, no desaparece
+        S.x += S.d * Math.min(v * dt, this.floatingNow ? Math.max(0, dist - 55) : dist);   // It no longer overlaps the player between bites.
+        // If it loses sight of the player (they left the water or its zone), it dives to the bottom instead of disappearing.
         if (this.floatingNow && pz === S.z) S.lost = 0; else { S.lost = (S.lost || 0) + dt; if (S.lost > 1.2) sinkNow(this); }
         if (this.floatingNow && pz === S.z && dist < TELE_RANGE && S.rest <= 0 && S.dep < 0.2) { S.st = 'tele'; S.tm = TELE_T; S.d = px > S.x ? 1 : -1; S.dodged = false; SFX.warn(); this.alertT = time + 400; }
       } else if (S.st === 'tele') {
@@ -2462,31 +2478,31 @@ class Level extends Phaser.Scene {
       }
     }
     if (S.st === 'hide') { this.drawHitboxes(); return false; }
-    {   // nota: el tiburon nunca sale de su zona, las paredes miden T y el cuerpo con cola mide unos 52 px hacia cada lado
+    {   // The shark never leaves its zone: walls are T wide and the body with tail is about 52 px to each side.
       const zs = S.z !== undefined ? S.z : 2;
       const lo = ZB[zs] + (zs === 0 ? 0 : T / 2) + 52, hiS = ZB[zs + 1] - (zs === NZ - 1 ? 0 : T / 2) - 52;
-      S.x = Phaser.Math.Clamp(S.x, lo, this.catAfterDoor && zs === NZ - 1 ? Math.min(hiS, this.sharkMaxX) : hiS);   // nota: ni pasa la torre
+      S.x = Phaser.Math.Clamp(S.x, lo, this.catAfterDoor && zs === NZ - 1 ? Math.min(hiS, this.sharkMaxX) : hiS);   // It does not go past the tower either.
     }
     const sf = sfAt(this, S.x), x = S.x, d = S.d, bite = S.st === 'bite', tele = S.st === 'tele';
     const yBase = Math.min(sf + 10, GY - 12) + (bite ? -4 : 0), dep = S.dep || 0, y = yBase + dep * Math.max(0, GY + 3 - yBase);
     S.a = dep > 0.8 ? Math.max(0, (1 - dep) / 0.2) : 1;
     S.y = y;
     const a = (S.st === 'chase' ? 0.8 : 1) * S.a;
-    if (tele) {   // nota: aro blanco en la superficie, ojo rojo y linea de embestida
+    if (tele) {   // White ring on the surface, red eye and lunge line.
       const k = 1 - S.tm / TELE_T;
       G.lineStyle(2, 0xffffff, 0.35 + 0.5 * k); G.strokeEllipse(x, sf + 1, 90 + k * 30, 10 + k * 4);
       G.lineStyle(2, 0xff5a5a, 0.5 + 0.4 * Math.sin(time / 40)); G.strokeEllipse(x + d * 60, sf + 1, 36 + (1 - k) * 28, 6);
       G.lineStyle(2.5, 0xff5a5a, 0.75); G.lineBetween(x + d * 28, sf - 2, x + d * (44 + k * 46), sf - 2);
       G.fillStyle(0xff5a5a, 0.85); G.fillTriangle(x + d * (44 + k * 46), sf - 6, x + d * (44 + k * 46), sf + 2, x + d * (54 + k * 46), sf - 2);
     }
-    // nota: v3.1 tiburon oscuro y animado, se dibuja con drawShark (silueta INK como el pelicano)
+    // Dark animated shark, drawn with drawShark (INK silhouette like the pelican).
     const hunting = S.st === 'chase' || tele;
     G.fillStyle(0xff3b3b, (hunting ? 0.07 : 0.03) * S.a); G.fillEllipse(x, y, 130, 46);
     drawShark(G, x, y, d, S.st, time, (S.st === 'chase' ? 0.92 : 1) * S.a, tele ? 1 - S.tm / TELE_T : (bite ? 1 - S.tm / BITE_T : 0));
-    if (hunting && dep < 0.6 && S.fph !== 'go') {   // nota: estela de espuma en la superficie cuando caza
+    if (hunting && dep < 0.6 && S.fph !== 'go') {   // Foam wake on the surface while hunting.
       G.lineStyle(2, 0xffffff, 0.5 * S.a); G.strokeEllipse(x - d * 28, sf + 1, 48, 6); G.lineStyle(2, 0xffffff, 0.28 * S.a); G.strokeEllipse(x - d * 56, sf + 1, 84, 8);
     }
-    if (S.st === 'chase' && dep < 0.5 && S.restMax) {   // nota: circulo sobre el tiburon que se llena mientras recarga; lleno y rojo = va a atacar
+    if (S.st === 'chase' && dep < 0.5 && S.restMax) {   // Circle above the shark that fills while it recharges. Full and red means it is about to attack.
       const prog = Phaser.Math.Clamp(1 - S.rest / S.restMax, 0, 1), cx = x, cy = sf - 48, rr = 10;
       const col = prog < 0.5 ? 0xdfe8ee : (prog < 0.85 ? 0xffb347 : 0xff5a5a);
       G.fillStyle(0x070b10, 0.45); G.fillCircle(cx, cy, rr + 2);
@@ -2494,13 +2510,13 @@ class Level extends Phaser.Scene {
       G.lineStyle(3, col, 0.95); G.beginPath(); G.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog, false); G.strokePath();
       if (prog >= 1) { G.fillStyle(0xff5a5a, 0.55 + 0.35 * Math.sin(time / 60)); G.fillCircle(cx, cy, rr - 3); }
     }
-    // nota: el tiburon hace dano al tocar al nadador (mordida, aviso o persecucion), usando la caja de dano que sigue al dibujo; antes solo mordia en 'bite' y el resto del tiempo lo atravesaba
+    // The shark hurts the swimmer on contact (bite, warning or chase) using the damage box that follows the drawing.
     if (this.floatingNow && pz === S.z && S.st !== 'fade' && dep < 0.3) {
       const hitS = hit(x + d * 6, sf + 10, 92, 40);
       if (hitS) {
         if (this.dashT > 0 || time < this.dashSafe) {
           if (bite && !S.dodged) { S.dodged = true; this.burst(this.player.x, sf, 0xffffff, 8, 70, -30); log('shark_dodge', { section: sec + 1 }); }
-        } else if (!S.dodged && this.hurt('shark', sec, time, x)) return true;   // nota: si ya esquivo esta embestida, no le pega al terminar el dash
+        } else if (!S.dodged && this.hurt('shark', sec, time, x)) return true;   // If this lunge was already dodged, it does not hurt when the dash ends.
       }
     }
     this.drawHitboxes();
@@ -2514,7 +2530,7 @@ class Level extends Phaser.Scene {
     this.surgeBusy = false;
   }
 
-  // nota: avanza la reja y la oleada, devuelve true si el jugador murio
+  // Advances the gate and the surge. Returns true if the player died.
   updateTraps(dt, time, pb, sec) {
     const b = this.player.body, onGround = b.blocked.down && !this.floatingNow, px = this.player.x, hits = this.hitRects || (this.hitRects = []);
     for (let i = 0; i < this.gates.length; i++) {
@@ -2538,7 +2554,7 @@ class Level extends Phaser.Scene {
         g.t += dt; if (g.t >= GATE_DOWN) { g.st = 'rise'; g.t = 0; SFX.rattle(); }
       } else if (g.st === 'rise') {
         g.t += dt; const u = Math.min(1, g.t / GATE_RISE); g.bottom = GY + (GATE_UP_Y - GY) * u * (2 - u);
-        if (g.bottom < GY - 100) g.sol.body.enable = false;   // nota: la reja sigue siendo pared hasta que cabe el jugador
+        if (g.bottom < GY - 100) g.sol.body.enable = false;   // The gate still counts as a wall until the player fits under it.
         if (u >= 1) { g.st = 'up'; g.bottom = GATE_UP_Y; g.armed = false; g.sol.body.enable = false; }
       }
     }
@@ -2565,7 +2581,7 @@ class Level extends Phaser.Scene {
     return false;
   }
 
-  // nota: mina con pinchos colgada de una cadena anclada al piso, se mece un poco (guardada, apagada con MINE_UNDER_GATE)
+  // Spiked mine hanging from a chain anchored to the floor, it sways slightly (kept but off, see MINE_UNDER_GATE).
   drawMine(G, mx, time, by, chain) {
     if (by === undefined) by = GY; if (chain === undefined) chain = MINE_CHAIN;
     const sway = Math.sin(time / 520) * 1.5, cx = mx + sway, cy = by - chain - MINE_R;
@@ -2584,7 +2600,7 @@ class Level extends Phaser.Scene {
     G.lineStyle(2, 0x0b1218, 1); G.strokeCircle(cx, cy, MINE_R);
   }
 
-  // nota: dibuja las placas, la reja y la boca de la oleada, todo en rojo o azul como el resto de las pistas
+  // Draws the plates, the gate and the surge vent, in red or blue like the other cues.
   drawTraps(time) {
     const G = this.trapG; if (!G) return; G.clear();
     this.mines.forEach(function (m) { this.drawMine(G, m.x, time, GY, MINE_FLOOR_CHAIN); }, this);
@@ -2594,10 +2610,10 @@ class Level extends Phaser.Scene {
       const py = 5 - 3 * g.press;
       G.fillStyle(0x040b10, 1); G.fillRect(g.px - 20, GY, 40, 4);
       G.fillStyle(pressed ? 0x6b4a32 : 0xb08968, 1); G.fillRect(g.px - 18, GY - py, 36, py);
-      G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - py, 8, Math.max(2, py - 2));   // nota: marca roja de peligro
+      G.fillStyle(0xe63946, g.st === 'up' ? 0.9 : 0.4); G.fillRect(g.px - 4, GY - py, 8, Math.max(2, py - 2));   // red danger mark
       if (MINE_UNDER_GATE) this.drawMine(G, g.x + T / 2, time);
       const sh = g.st === 'rattle' ? Math.sin(time / 28) * 2 : 0, gx = g.x + sh, bt = g.bottom;
-      if (g.st === 'rattle' || g.st === 'fall') {   // nota: zona roja en el piso, igual que el aviso de los picos
+      if (g.st === 'rattle' || g.st === 'fall') {   // red zone on the floor, same as the ceiling spike warning
         const k = 0.5 + 0.5 * Math.sin(time / 60);
         G.fillStyle(0xe63946, 0.14 + 0.3 * k); G.fillRect(g.x, GATE_UP_Y, T, GY - GATE_UP_Y);
       }
@@ -2619,7 +2635,7 @@ class Level extends Phaser.Scene {
       G.fillStyle(0x040b10, 1); G.fillRoundedRect(v.x - 20, GY - 3, 40, 7, 2);
       G.fillStyle(0x3b4a57, 1); G.fillRect(v.x - 17 + sh, GY - 8, 34, 6);
       G.lineStyle(2, 0x9ad0ff, 0.9); for (let bx = -12; bx <= 12; bx += 8) G.lineBetween(v.x + bx + sh, GY - 8, v.x + bx + sh, GY - 2);
-      if (v.st === 'charge') {   // nota: anillo de carga encima de la boca, se llena y pasa de azul a amarillo
+      if (v.st === 'charge') {   // Charge ring above the vent: it fills and goes from blue to yellow.
         const f = Math.min(1, v.t / SURGE_CHARGE), cy = GY - 52;
         G.fillStyle(0x06121a, 0.7); G.fillCircle(v.x, cy, 17);
         G.lineStyle(5, f > 0.7 ? 0xffd166 : 0x58b4e8, 1); G.beginPath(); G.arc(v.x, cy, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false); G.strokePath();
@@ -2637,11 +2653,11 @@ class Level extends Phaser.Scene {
     Object.assign(this.shark, { st: 'hide', cd: CHASE_ON ? SHARK_FIRST_CD : 3, tm: 0, splashed: false, rest: 0, a: 1, dep: 0, lost: 0 });
   }
 
-  damageBox() {   // nota: la caja de dano sigue al dibujo
+  damageBox() {   // The damage box follows the drawing.
     const p = this.player, b = p.body, d = this.dmgInfo;
     if (!d) return new Phaser.Geom.Rectangle(b.x + 3, b.y + 3, b.width - 6, b.height - 6);
     const m = d.m, K = d.K;
-    if (d.swimming && m.tread && d.feet !== undefined) {   // nota: de pie en el agua, la caja cubre el dibujo completo (coronilla a pies) con un margen pequeno
+    if (d.swimming && m.tread && d.feet !== undefined) {   // Treading water upright: the box covers the whole drawing (head to feet) with a small margin.
       const w = (m.bw || m.w) * K * TREAD_DMG_W, cx = p.x + d.f * ((m.bcx !== undefined ? m.bcx : m.w / 2) - m.ax) * K;
       const top = d.feet - m.h * K + TREAD_DMG_PAD, bot = d.feet - TREAD_DMG_PAD;
       return new Phaser.Geom.Rectangle(cx - w / 2, top, w, Math.max(8, bot - top));
@@ -2676,7 +2692,7 @@ class Level extends Phaser.Scene {
     }
   }
 
-  // nota: devuelve true si el jugador murio
+  // Returns true if the player died.
   hurt(cause, sec, time, fromX) {
     if (time < this.hurtUntil) return false;
     this.hp--; this.drawHp();
@@ -2700,7 +2716,7 @@ class Level extends Phaser.Scene {
     this.player.setFillStyle(0xe63946); this.eyes.setVisible(false);
     this.player.body.setVelocity(0, 0); this.player.body.setAllowGravity(false);
     this.cameras.main.shake(180, cause === 'gate' ? 0.008 : 0.004); rumble(240, 0.6);
-    // nota: animaciones distintas segun causa de muerte (C4)
+    // Different death animations depending on the cause (C4).
     if (cause === 'gate') {
       this.deathScaleX = 1.5; this.deathScaleY = 0.25; this.deathAngle = 0;
       this.burst(this.player.x, GY - 6, 0x9aa5ad, 14, 90, -12);
@@ -2726,11 +2742,11 @@ class Level extends Phaser.Scene {
     document.body.classList.remove('dead');
     this.resetEnemies(); this.resetTraps(); this.dashT = 0; this.dashCd = 0; this.dashSafe = 0;
     this.deathScaleX = 1; this.deathScaleY = 1; this.deathAngle = 0;
-    // nota: vuelve a la ultima bandera y reinicia el agua
+    // Returns to the last flag and resets the water.
     const fxc = this.flagX[this.checkpoint];
     for (let z = 0; z < NZ; z++) {
       if (ZB[z + 1] > fxc) {
-        // nota: si el unico tapon de la zona quedo detras de la bandera (ya lo cerraste), no se reinicia: antes el agua se vaciaba y el tapon se volvia a abrir detras del jugador, sin forma de volver a llenar la ultima seccion
+        // If the only plug of the zone is behind the flag (already plugged), the water is not reset. Otherwise the water would drain and the plug would reopen behind the player, with no way to refill the last section.
         const zp = this.plugObjs.filter(function (p) { return p.z === z; });
         if (zp.some(function (p) { return p.cx < fxc; }) && !zp.some(function (p) { return p.cx >= fxc; })) continue;
         this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0); this.W.f.fill(0);
@@ -2740,7 +2756,7 @@ class Level extends Phaser.Scene {
       }
     }
     { const sq = this.plugObjs.filter(function (p) { return p.seqIdx > 0; });
-      if (sq.length && !sq.some(function (p) { return !p.open; })) { this.seqDone = false; this.seqNext = 1; } }   // nota: antes seqDone quedaba en true con los tapones reiniciados y bloqueaba todo
+      if (sq.length && !sq.some(function (p) { return !p.open; })) { this.seqDone = false; this.seqNext = 1; } }   // Reset seqDone together with the plugs, otherwise it stayed true and blocked everything.
     if (!this.seqDone) this.seqNext = 1;
     this.player.setFillStyle(0xe9ecef); this.eyes.setVisible(true);
     const rx = this.flagX[this.checkpoint] + 40, ry = GY - PH / 2 - 2;
@@ -2754,7 +2770,7 @@ class Level extends Phaser.Scene {
 
   openEndScreen() {
     const stats = { time: Math.round(this.finalMs / 1000), deaths: this.deaths, gem: this.gem, coins: this.coinCount, bonus: this.bonusGot, bonusTotal: this.bonusObjs.length };
-    const old = loadProgress()[CURRENT_LEVEL.id], prevBest = old && old.best !== undefined ? old.best : null;   // nota: el record anterior, antes de guardar
+    const old = loadProgress()[CURRENT_LEVEL.id], prevBest = old && old.best !== undefined ? old.best : null;   // The previous best, read before saving.
     SFX.win(); log('goal', stats); saveProgress(CURRENT_LEVEL.id, stats); document.body.classList.remove('lowhp');
     showEnd(Object.assign({ ms: this.finalMs, prevBest: prevBest, coinTotal: LEVEL.coins.length }, stats), function () { window.__skipIntroOnce = true; this.scene.restart(); }.bind(this));
   }
@@ -2779,7 +2795,7 @@ function startGame() {
     scene: Level
   });
 }
-function setPaused(p) {   // nota: pausa el nivel mientras los ajustes estan abiertos
+function setPaused(p) {   // Pauses the level while the settings are open.
   if (!GAME || !GAME.scene.scenes[0]) return;
   const sc = GAME.scene.scenes[0].scene;
   if (p && !sc.isPaused()) sc.pause(); else if (!p && sc.isPaused()) sc.resume();
@@ -2802,15 +2818,16 @@ function bindMenu() {
     bubs.appendChild(b);
   }
 
-  let screen = 'title', panelOpen = false, lastCard = 0;
-  const sel = { title: 0, levels: 0, panel: 0 };
+  let screen = 'title', panelOpen = false, controlsOpen = false, lastCard = 0;
+  const sel = { title: 0, levels: 0, panel: 0, controls: 0 };
   const visible = function (el) { return el.offsetParent !== null || el.getClientRects().length > 0; };
   const lists = {
-    title: function () { return [$('play'), $('title-cfg')]; },
+    title: function () { return [$('play'), $('title-ctl'), $('title-cfg')]; },
+    controls: function () { return [$('ctl-close')]; },
     levels: function () { return Array.prototype.slice.call(document.querySelectorAll('#cards .card')).concat([$('lv-back')]); },
-    panel: function () { return [mus, sfx, mt, ht, tmr, $('panel-menu'), $('panel-close')].filter(visible); }
+    panel: function () { return [mus, sfx, mt, ht, tmr, $('panel-ctl'), $('panel-menu'), $('panel-close')].filter(visible); }
   };
-  const cur = function () { return panelOpen ? 'panel' : screen; };
+  const cur = function () { return controlsOpen ? 'controls' : panelOpen ? 'panel' : screen; };
   function paintSel() {
     Array.prototype.forEach.call(document.querySelectorAll('.msel'), function (e) { e.classList.remove('msel'); });
     const k = cur(); if (k === 'game') return;
@@ -2854,7 +2871,9 @@ function bindMenu() {
     setPaused(o); if (o) { sel.panel = 0; SFX.ui(); }
     paintSel();
   }
-  function back() { if (panelOpen) openPanel(false); else if (screen === 'levels') { SFX.ui(); setScreen('title'); } }
+  // Controls reference card, opened from the title menu or the settings panel.
+  function openControls(o) { controlsOpen = o; $('ctl').style.display = o ? 'flex' : 'none'; if (o) { sel.controls = 0; SFX.ui(); } paintSel(); }
+  function back() { if (controlsOpen) openControls(false); else if (panelOpen) openPanel(false); else if (screen === 'levels') { SFX.ui(); setScreen('title'); } }
   function exitToMenu() {
     if (panelOpen) { panelOpen = false; panel.style.display = 'none'; setPaused(false); }
     ENDUI.open = false; $('end').style.display = 'none';
@@ -2868,8 +2887,9 @@ function bindMenu() {
     const wrap = $('cards'), prog = loadProgress(); wrap.innerHTML = '';
     LEVELS.forEach(function (lv, i) {
       const p = prog[lv.id], el = document.createElement('button');
-      el.className = 'card' + (lv.ready ? '' : ' locked'); el.dataset.id = lv.id;
-      const meta = !lv.ready ? '\uD83D\uDD12 Coming soon' : p ? '\u2713 ' + fmtTime(p.best) + ' \u00B7 ' + p.deaths + ' fails' + (p.gem ? ' \u00B7 \u25C6' : '') : 'Not played yet';
+      const open = levelUnlocked(lv, prog);
+      el.className = 'card' + (open ? '' : ' locked'); el.dataset.id = lv.id;
+      const meta = !lv.ready ? '\uD83D\uDD12 Coming soon' : !open ? '\uD83D\uDD12 Clear ' + levelById(lv.req).name + ' to unlock' : p ? '\u2713 ' + fmtTime(p.best) + ' \u00B7 ' + p.deaths + ' fails' + (p.gem ? ' \u00B7 \u25C6' : '') : 'Not played yet';
       el.innerHTML = '<span class="num">' + (i === 0 ? 'T' : i + 1) + '</span><h3>' + lv.name + '</h3><p>' + lv.desc + '</p><span class="meta">' + meta + '</span>';
       el.addEventListener('click', function () { startLevel(lv.id); });
       el.addEventListener('mouseenter', function () { sel.levels = i; lastCard = i; paintSel(); });
@@ -2879,7 +2899,7 @@ function bindMenu() {
   }
   function startLevel(id) {
     const lv = LEVELS.filter(function (l) { return l.id === id; })[0]; if (!lv) return;
-    if (!lv.ready) {
+    if (!levelUnlocked(lv)) {
       SFX.blocked(); const el = document.querySelector('.card[data-id="' + id + '"]');
       if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); }
       return;
@@ -2894,15 +2914,18 @@ function bindMenu() {
   $('panel-menu').addEventListener('click', exitToMenu);
   $('end-menu').addEventListener('click', exitToMenu);
   $('title-cfg').addEventListener('click', function () { openPanel(true); });
+  $('title-ctl').addEventListener('click', function () { openControls(true); });
+  $('panel-ctl').addEventListener('click', function () { openControls(true); });
+  $('ctl-close').addEventListener('click', function () { openControls(false); });
   $('play').addEventListener('click', function () { SFX.unlock(); SFX.ui(); setScreen('levels'); });
   $('lv-back').addEventListener('click', back);
-  [$('play'), $('title-cfg')].forEach(function (el, i) { el.addEventListener('mouseenter', function () { sel.title = i; paintSel(); }); });
-  [mus, sfx, mt, ht, tmr, $('panel-menu'), $('panel-close')].forEach(function (el) { el.addEventListener('mouseenter', function () { const l = lists.panel(), i = l.indexOf(el); if (i >= 0) { sel.panel = i; paintSel(); } }); });
+  [$('play'), $('title-ctl'), $('title-cfg')].forEach(function (el, i) { el.addEventListener('mouseenter', function () { sel.title = i; paintSel(); }); });
+  [mus, sfx, mt, ht, tmr, $('panel-ctl'), $('panel-menu'), $('panel-close')].forEach(function (el) { el.addEventListener('mouseenter', function () { const l = lists.panel(), i = l.indexOf(el); if (i >= 0) { sel.panel = i; paintSel(); } }); });
 
   window.addEventListener('keydown', function (e) {
     const k = e.key;
     if (k === 'Escape') {
-      if (panelOpen) openPanel(false); else if (screen === 'levels') back(); else if (screen === 'game') openPanel(true);
+      if (controlsOpen) openControls(false); else if (panelOpen) openPanel(false); else if (screen === 'levels') back(); else if (screen === 'game') openPanel(true);
       e.preventDefault(); return;
     }
     if (screen === 'game' && !panelOpen) return;

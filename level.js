@@ -1,33 +1,44 @@
 'use strict';
-// nota: mapas de los niveles, editas las filas, guardas y recargas la pagina sin tocar game.js
-// las secciones son de 18 columnas (el nivel 2 tiene 5) y la barra | solo separa secciones
-// cada nivel necesita exactamente 2 paredes (W), 3 tubos (T, uno por zona), 1 gema (G) y 1 meta (X)
-// techo: v = picos del techo, T = tubo
-// aire: o = moneda arriba con agua alta, m = moneda a la altura de un salto (para zonas secas), c = moneda en el piso
-// enemigos: C = cangrejo, B = pelicano y el largo del tramo es su rango de patrulla
-// trampas (fila trap, opcional): r = placa de la reja, R = reja que cae (se empareja con la placa mas cercana de su seccion),
-// s = placa de la oleada, S = boca de la oleada (se empareja con la placa s mas cercana de su seccion)
-// objetos (fila obj, opcional): K = caja flotante (sube con el agua), D = compuerta de nivel de agua (abre con agua alta),
-//   M = mina marina de pinchos en el piso (no explota, solo pincha: hay que saltarla)
-// gema extra (fila air): g = gema bonus, se pone encima del pilar (fila plat) de su misma columna; no hace falta para ganar
-// pilares (fila plat, opcional): 1 a 4 = bloque de piedra de esa altura en casillas (1 se salta, 2 necesita subirse a una caja K; un pilar de 4 es un dique que sostiene el agua alta y se sube por una escalera 2-3-4)
-// historia del gato (opcional): story: { intro: true, prints: [[seccion, col_ini, col_fin], ...], cat: true, endCinema: true }
-//   intro = animacion inicial donde el gato se escapa por la reja, prints = huellas mojadas, cat = el gato esperando junto a la meta, endCinema = al tocar la meta empieza la cinematica final de pantalla completa (el gato no se dibuja en el nivel)
-// opciones del nivel: shark: true enciende al tiburon, chase: true hace que persiga (acecha, avisa y embiste), dash: true activa el dash bajo el agua
-// puzzles extra: links: [[s1, c1, s2, c2], ...], timedPlugs: [{ s, c, dur }, ...], seqPlugs: [[s, c], ...], sharkDens: [[s, c], ...]
-// suelo: # = piso, ^ = fosa de picos, G = pilar de la gema dentro de una fosa, W = pared,
-// P = tapon, p = tapon ya puesto, F = bandera de checkpoint, X = meta
+// Level maps. Edit the rows, save and reload the page; game.js does not need to change.
+//
+// Layout: sections are 18 columns wide (level 2 has 5 sections) and a '|' only separates sections.
+// Every level needs exactly 2 walls (W), 3 pipes (T, one per zone), 1 gem (G) and 1 goal (X).
+//
+// Row symbols
+//   floor:   # = floor, ^ = spike pit, G = gem pillar inside a pit, W = wall,
+//            P = plug, p = plug already plugged in, F = checkpoint flag, X = goal
+//   ceiling: v = ceiling spikes, T = pipe
+//   air:     o = coin up high (reached with high water), m = coin at jump height (for dry zones),
+//            c = coin on the floor, g = bonus gem (see below)
+//   enemies: C = crab, B = pelican (the length of the run is its patrol range)
+//
+// Optional rows
+//   trap: r = plate of the falling gate, R = falling gate (paired with the nearest r plate in its section),
+//         s = plate of the water surge, S = surge vent (paired with the nearest s plate in its section)
+//   obj:  K = floating crate (rises with the water), D = water-level gate (opens with high water),
+//         M = spiked sea mine on the floor (does not explode, it only hurts: jump over it)
+//   plat: 1 to 4 = stone pillar of that height in tiles. A 1-tile pillar can be jumped, a 2-tile pillar needs a K crate,
+//         and a 4-tile pillar is a dam that holds the high water and is climbed by a 2-3-4 staircase.
+//   air (g): bonus gem, placed on top of the pillar in the same column. It is not needed to win.
+//
+// Optional level settings
+//   story: { intro: true, prints: [[section, colStart, colEnd], ...], cat: true, endCinema: true }
+//          intro = opening animation where the cat escapes through the grate, prints = wet paw prints,
+//          cat = the cat waiting next to the goal, endCinema = touching the goal starts the full-screen final cinematic
+//          (the cat is then not drawn in the level)
+//   shark: true turns the shark on, chase: true makes it chase (stalk, warn and lunge), dash: true enables the underwater dash
+//   extra puzzles: links: [[s1, c1, s2, c2], ...], timedPlugs: [{ s, c, dur }, ...], seqPlugs: [[s, c], ...], sharkDens: [[s, c], ...]
 
-// nota: velocidad de los enemigos en px por segundo
+// Enemy speed in px per second.
 const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
 const LEVEL_DEFS = {
   tutorial: {
     story: { intro: true, prints: [[0, 6, 18], [1, 2, 18], [2, 2, 18]] },
-    startHigh: [false, false, true],   // nota: zonas separadas por las paredes, true empieza con agua alta
+    startHigh: [false, false, true],   // Zones separated by the walls. true means the zone starts with high water.
     shark: false,
     map: {
-      // seccion 1          seccion 2          seccion 3
+      // section 1         section 2          section 3
       //        123456789012345678 123456789012345678 123456789012345678
       ceil:   '.T..........T.....|..................|....vvv..T....vvv.',
       air:    '...oooo...........|...ooooo..........|....ccc.oooo......',
@@ -35,14 +46,14 @@ const LEVEL_DEFS = {
       ground: 'F#P##W############|FP#^^G^^#p#W######|FP#####P^^^^P####X'
     }
   },
-  // nota: nivel 2 redisenado: cada seccion es unica (caja flotante + reja + tapon con tiempo, compuerta por nivel de agua + gema, secuencia de tapones + oleada)
+  // Level 2 redesign: each section is unique (floating crate + gate + timed plug, water-level gate + gem, plug sequence + surge).
   level2: {
     story: { prints: [[0, 2, 18], [1, 2, 18], [2, 2, 18], [3, 2, 18], [4, 2, 18]] },
     startHigh: [false, true, false],
     shark: false,
     timedPlugs: [{ s: 1, c: 3, dur: 13 }],
     seqPlugs: [[4, 3], [4, 9], [4, 14]],
-    // nota: v2.5 el nivel es mas largo: seccion 1 y 4 son de parkour con cajas (para subir a los pilares) y minas, la 4 ademas tiene un cangrejo
+    // Level 2 is longer: sections 1 and 4 are crate parkour (to climb the pillars) with mines, and section 4 also has a crab.
     map: {
       //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
       ceil:   '..................|.T................|.T................|..................|.......T..vv......',
@@ -54,15 +65,15 @@ const LEVEL_DEFS = {
       ground: 'F#######^^########|F#P#######^^^###W#|Fp##^^G^^######W##|F########^^###^^##|F#P#####P####P^^#X'
     }
   },
-  // nota: nivel 3 v3.0 mitad 1: dash en zona 1, parkour con cajas y pilares con gemas extra (secciones 2 y 3), tapon con tiempo + gema, y el cierre con tiburon y gato
-  // las secciones son: 1 dash, 2 y 3 parkour nuevo, 4 tapon con tiempo, 5 tiburon (la mitad 2 mete 3 secciones mas antes del tiburon)
+  // Level 3: dash in zone 1, crate parkour and pillars with bonus gems (sections 2 and 3), a timed plug + gem, and the shark and cat finale.
+  // Sections: 1 dash, 2-3 new parkour, 4 timed plug, 5 shark (the second half adds 3 more sections before the shark finale).
   level3: {
     story: { prints: [[0, 3, 17], [1, 2, 12], [2, 2, 18], [3, 2, 18], [4, 2, 18], [5, 2, 18], [6, 2, 16], [7, 2, 17], [8, 2, 17], [9, 2, 16], [10, 2, 16]], cat: true, endCinema: true },
     startHigh: [true, false, false],
     shark: true, chase: true, dash: true,
     timedPlugs: [{ s: 6, c: 3, dur: 12 }],
     links: [[6, 15, 7, 3]],
-    sharkDens: [[7, 10], [8, 3], [8, 17], [9, 16], [10, 3], [10, 10]],   // nota: columnas base 1, en el centro de un tramo de piso plano
+    sharkDens: [[7, 10], [8, 3], [8, 17], [9, 16], [10, 3], [10, 10]],   // Columns are 1-based, in the middle of a flat stretch of floor.
     map: {
       //        123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678 123456789012345678
       ceil:   'T.................|..................|..................|..................|..................|..................|.T................|........T.........|..................|..................|..................',
@@ -75,7 +86,7 @@ const LEVEL_DEFS = {
   }
 };
 
-// nota: lee un mapa y arma las listas que usa game.js
+// Reads a map and builds the lists that game.js uses.
 function buildLevel(def) {
   const LEVEL_MAP = def.map;
   const rows = {};
@@ -92,7 +103,7 @@ function buildLevel(def) {
               sharkDens: (def.sharkDens || []).map(function (d) { return { s: d[0], c: d[1] }; }),
               story: { intro: false, poster: null, prints: [], cat: false } };
 
-  // nota: busca tramos seguidos del mismo simbolo dentro de una seccion
+  // Finds consecutive runs of the same symbol inside a section.
   function runs(row, s, chars, fn) {
     let a = null;
     for (let c = 1; c <= COLS + 1; c++) {
@@ -122,7 +133,7 @@ function buildLevel(def) {
       if (a === 'g') { const ph = rows.plat ? rows.plat.charAt(i) : '.'; L.bonusGems.push({ s: s, c: c, h: (ph >= '1' && ph <= '4') ? +ph : 0 }); }
     }
   }
-  // nota: trampas, cada reja o boca busca la placa mas cercana de su misma seccion
+  // Traps: each gate or vent looks for the nearest plate in its own section.
   if (rows.trap) {
     for (let s = 0; s < SECTIONS; s++) {
       const found = { r: [], R: [], s: [], S: [] };
@@ -138,7 +149,7 @@ function buildLevel(def) {
       pair(found.S, found.s, 'la boca (S)', L.surges);
     }
   }
-  // nota: objetos opcionales (K = caja flotante, D = compuerta que depende del nivel de agua)
+  // Optional objects (K = floating crate, D = water-level gate).
   if (rows.obj) {
     for (let s = 0; s < SECTIONS; s++) {
       for (let c = 1; c <= COLS; c++) {
@@ -149,7 +160,7 @@ function buildLevel(def) {
       }
     }
   }
-  // nota: pilares de piedra (fila plat), el numero es el alto en casillas
+  // Stone pillars (plat row). The number is the height in tiles.
   if (rows.plat) {
     for (let s = 0; s < SECTIONS; s++) {
       for (let c = 1; c <= COLS; c++) {
@@ -158,7 +169,7 @@ function buildLevel(def) {
       }
     }
   }
-  // nota: historia del gato, las huellas solo caen sobre piso (#) y una de cada dos columnas
+  // Cat story: paw prints only fall on floor (#), one every two columns.
   const st = def.story;
   if (st) {
     L.story.intro = !!st.intro;
@@ -177,7 +188,7 @@ function buildLevel(def) {
   return L;
 }
 
-// nota: nivel activo, game.js lo cambia con applyLevel()
+// Active level. game.js changes it with applyLevel().
 let LEVEL = buildLevel(LEVEL_DEFS.tutorial);
 let START_HIGH = LEVEL.startHigh;
 function selectLevel(id) {

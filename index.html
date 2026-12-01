@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Tidewater</title>
-<!-- nota: favicon en linea para que el navegador no pida favicon.ico y de 404 -->
+<!-- Inline favicon so the browser does not request favicon.ico and get a 404. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%8A%3C/text%3E%3C/svg%3E">
 <style>
   html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 30%,#12324a,#06121a 70%);color:#e8f1f8;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;overflow:hidden}
@@ -72,6 +72,17 @@
   #title .mbtns{display:flex;flex-direction:column;gap:22px;align-items:center}
   #title .mbtns button{min-width:190px}
   button.msel{outline:3px solid #ffd166;outline-offset:3px;background:#1d4f73}
+  #ctl{display:none;position:fixed;inset:0;z-index:21;background:rgba(4,14,22,.92);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:12px;box-sizing:border-box;overflow:auto}
+  .ctlbox{max-width:860px;width:100%;color:#e8f1f8;text-align:left;display:flex;flex-direction:column;gap:12px;align-items:center}
+  .ctlbox h2{margin:0;font-weight:300;letter-spacing:.18em;text-transform:uppercase}
+  .ctlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;width:100%}
+  .ctlgrid>div{background:rgba(18,50,74,.75);border:1px solid #2f5f86;border-radius:12px;padding:12px 16px}
+  .ctlgrid h3{margin:0 0 8px;color:#9ad0ff;font-size:16px}
+  .ctlgrid ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.35}
+  .ctlgrid b{display:block;color:#ffd166;font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .ctltip{margin:0;color:#9db6c8;font-size:14px;text-align:center;max-width:640px}
+  #ctl button{padding:10px 22px;font-size:18px;border-radius:8px;border:2px solid #9ad0ff;background:#12324a;color:#fff;cursor:pointer}
+  #ctl button:hover,#ctl button.msel{background:#1d4f73;outline:2px solid #ffd166;outline-offset:3px}
   #panel label.msel{outline:2px solid #ffd166;outline-offset:4px;border-radius:6px}
   #panel button{margin-top:2px}
   #levels{position:fixed;inset:0;z-index:15;display:none;align-items:center;flex-direction:column;gap:26px;padding:16px 0;box-sizing:border-box;overflow-y:auto;background:radial-gradient(ellipse at 50% 30%,#12324a,#06121a 70%)}
@@ -120,7 +131,7 @@
 <div id="prog"><i id="prog-dot"></i></div>
 <div id="title"><div class="w w1"></div><div class="w w2"></div><div class="w w3"></div><div id="bubs"></div>
   <div class="tbox"><h1>TIDEWATER</h1><p class="sub">drainage tunnel &middot; puzzle platformer</p>
-    <div class="mbtns"><button id="play">Play</button><button id="title-cfg">Settings</button></div>
+    <div class="mbtns"><button id="play">Play</button><button id="title-ctl">Controls</button><button id="title-cfg">Settings</button></div>
     <small>press any key or A</small></div></div>
 <div id="levels"><h2>Select level</h2><div id="cards"></div><button id="lv-back">Back</button></div>
 <div id="toast"></div>
@@ -134,8 +145,34 @@
   <label>Mute (M) <input id="mute-opt" type="checkbox"></label>
   <label>Show hitboxes (H) <input id="hit-opt" type="checkbox"></label>
   <label>Show timer <input id="timer-opt" type="checkbox"></label>
+  <button id="panel-ctl">Controls</button>
   <button id="panel-menu">Level select</button>
   <button id="panel-close">Close</button></div>
+<div id="ctl"><div class="ctlbox"><h2>Controls</h2>
+  <div class="ctlgrid">
+    <div><h3>Keyboard</h3><ul>
+      <li><b>Move</b> Arrow keys or A / D</li>
+      <li><b>Jump</b> Up, W or Space</li>
+      <li><b>Pull a plug</b> E, S or Down</li>
+      <li><b>Dash</b> X, Z, K, L, C or Shift (Level 3, underwater only)</li>
+      <li><b>Restart</b> R</li>
+      <li><b>Settings</b> Esc</li>
+      <li><b>Mute</b> M</li></ul></div>
+    <div><h3>Gamepad</h3><ul>
+      <li><b>Move</b> Left stick or D-pad</li>
+      <li><b>Jump</b> A / &#10005;</li>
+      <li><b>Pull a plug</b> X / &#9633;</li>
+      <li><b>Dash</b> RB, RT, LB or LT</li>
+      <li><b>Restart</b> Y / &#9651;</li>
+      <li><b>Settings</b> Menu / Options</li></ul></div>
+    <div><h3>Touch</h3><ul>
+      <li><b>Move</b> &#9664; &#9654; buttons</li>
+      <li><b>Jump</b> &#9650; button</li>
+      <li><b>Pull a plug</b> &#9675; button</li>
+      <li><b>Dash</b> &#8779; button</li></ul></div>
+  </div>
+  <p class="ctltip">Pull plugs to raise or lower the water. Walk into a crate to push it, on land or while swimming. In the shark's water, stand on a crate to hide, or dash through its lunge.</p>
+  <button id="ctl-close">Close</button></div></div>
 <button id="mute" title="Sound (M)"><span class="ico">🔊</span></button>
 <div id="touch">
   <div><button id="t-left">◀</button><button id="t-right">▶</button></div>
@@ -151,14 +188,14 @@
   <div id="thanks">Thank you!</div>
   <div class="endbtns"><button id="end-next" style="display:none">Next level</button><button id="again">Play again</button><button id="end-menu">Level select</button></div>
 </div>
-<!-- nota: speed insights de vercel solo carga estando publicado, en local no existe y un bloqueador lo puede frenar, no afecta al juego -->
+<!-- Vercel Speed Insights only loads when the game is hosted (it does not exist on localhost and an ad blocker may block it). It does not affect the game. -->
 <script>
   window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
   if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && location.protocol !== 'file:') {
     var s = document.createElement('script'); s.defer = true; s.src = '/_vercel/speed-insights/script.js'; document.head.appendChild(s);
   }
 </script>
-<!-- nota: analiticas web de vercel -->
+<!-- Vercel web analytics. -->
 <script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
