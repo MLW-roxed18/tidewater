@@ -547,6 +547,65 @@ function birdBounds(z, sg) {
 }
 const BIRD_SIGHT = 380;   // nota: a cuantos px ve el pelicano al jugador que nada en su zona
 const BIRD_K = 1.3;   // nota: escala del pajaro, la caja de dano usa la misma
+// nota: tiburon oscuro como el pelicano y el cangrejo: silueta INK con borde de luz RIM, ojo que brilla, cola que ondula con un seno,
+// aletas que se mueven y mandibula que se abre poco a poco en el aviso (k de 0 a 1) y de golpe en la mordida (k = progreso de 0 a 1)
+function drawShark(G, x, y, d, st, time, a, k) {
+  const tele = st === 'tele', bite = st === 'bite', hunting = st === 'chase' || tele || bite, t = time / 1000;
+  const om = bite ? 26 : tele ? 20 : hunting ? 9 : 5, amp = bite ? 2.2 : tele ? 3.2 : hunting ? 4.6 : 2.6;
+  let jaw = 0.06 + 0.03 * Math.sin(t * 3);   // nota: nadando tiene la boca casi cerrada y respira un poco
+  if (tele) jaw = 0.1 + 0.55 * k * k;
+  if (bite) jaw = k < 0.15 ? 0.1 + 0.75 * (k / 0.15) : (k < 0.7 ? 0.85 : 0.85 * (1 - (k - 0.7) / 0.3) + 0.05);
+  const recoil = tele ? -9 * k : 0, shake = tele ? Math.sin(time / 28) * 1.2 * k : 0, tilt = bite ? -0.12 : (tele ? 0.06 * k : 0);
+  G.save(); G.translateCanvas(x + d * recoil, y + shake); G.scaleCanvas(d, 1); G.rotateCanvas(tilt);
+  const wag = function (lx) { const s = Phaser.Math.Clamp((22 - lx) / 62, 0, 1.2); return amp * s * s * Math.sin(t * om - s * 3.2); };
+  const flap = Math.sin(t * om * 0.7), sway = Math.sin(t * om * 0.5) * 1.3;
+  const rot = function (lx, ly, ang) { const dx = lx - 22, dy = ly - 5, c = Math.cos(ang), s = Math.sin(ang); return { x: 22 + dx * c - dy * s, y: 5 + dx * s + dy * c }; };
+  const R = hunting ? 1 : 0.8;
+  // aleta pectoral de atras, cola y aletas pequenas
+  G.fillStyle(INK, a * 0.85); G.fillTriangle(10, 10, 1, 10, -9 - flap, 25 + flap * 2);
+  const tw = wag(-38), tw2 = wag(-58);
+  G.fillStyle(INK, a);
+  G.fillPoints([{ x: -28, y: -5 + wag(-28) }, { x: -44, y: -2.5 + tw }, { x: -44, y: 2.5 + tw }, { x: -28, y: 5 + wag(-28) }], true);
+  G.fillTriangle(-40, -3 + tw, -64, -25 + tw2 * 1.5, -49, -1 + tw);
+  G.fillTriangle(-40, 3 + tw, -57, 19 + tw2 * 1.5, -48, 1 + tw);
+  G.fillTriangle(-17, -11 + wag(-17), -26, -10 + wag(-26), -25, -18 + wag(-25));
+  G.fillTriangle(-19, 10 + wag(-19), -28, 9 + wag(-28), -28, 16 + wag(-28));
+  // cuerpo
+  const top = [[-38, -4], [-24, -9], [-8, -14], [10, -15], [22, -13]];
+  G.fillPoints(top.concat([[22, 5], [22, 9.5], [10, 12], [-8, 12], [-24, 8], [-38, 4]]).map(function (q) { return { x: q[0], y: q[1] + wag(q[0]) }; }), true);
+  // aleta dorsal grande, se mece
+  const tipY = hunting ? -37 : -31;
+  G.fillPoints([{ x: 9, y: -14 }, { x: 4, y: -26 }, { x: -9 + sway, y: tipY }, { x: -6, y: -24 }, { x: -13, y: -14.5 }], true);
+  // boca: el hueco rojo oscuro se ve cuando se abre, despues las dos mandibulas y los dientes
+  const up = [[22, -13], [27, -12], [38, -6], [47, 0], [47, 2.5], [22, 5]].map(function (q) { return rot(q[0], q[1], -jaw * 0.5); });
+  const lo = [[22, 5], [47, 2.5], [45, 5.5], [36, 9.5], [22, 9.5]].map(function (q) { return rot(q[0], q[1], jaw); });
+  if (jaw > 0.14) { G.fillStyle(0x4a0f18, a); G.fillPoints([rot(22, 5, 0), rot(47, 2.5, -jaw * 0.5), rot(47, 2.5, jaw)], true); }
+  G.fillStyle(INK, a); G.fillPoints(up, true); G.fillPoints(lo, true);
+  if (jaw > 0.2) {
+    G.fillStyle(EYE, 0.95 * a);
+    for (let i = 0; i < 5; i++) {
+      const u = 0.12 + i * 0.19, bx = 47 - u * 25, by = 2.5 + u * 2.5, tu = rot(bx, by, -jaw * 0.5), tl = rot(bx, by, jaw);
+      const au = rot(bx - 2.6, by + 4.8, -jaw * 0.5), bu = rot(bx + 2.6, by + 4.8, -jaw * 0.5), cu = rot(bx, by + 5.2 + 1.4, -jaw * 0.5);
+      G.fillTriangle(tu.x - 1.7, tu.y, tu.x + 1.7, tu.y, cu.x, cu.y);
+      const cl = rot(bx, by - 5.6, jaw);
+      G.fillTriangle(tl.x - 1.7, tl.y, tl.x + 1.7, tl.y, cl.x, cl.y);
+    }
+  } else { G.lineStyle(1, RIM, 0.9 * a); G.lineBetween(46, 2.5, 22, 5); }
+  // aleta pectoral de frente
+  G.fillStyle(INK, a); G.fillTriangle(14, 10, 3, 11, -8 + flap * 1.5, 27 + flap * 2.5);
+  G.lineStyle(1.2, RIM, 0.55 * a); G.lineBetween(14, 10, -8 + flap * 1.5, 27 + flap * 2.5);
+  // borde de luz en el lomo y la aleta, branquias
+  G.lineStyle(1.3, RIM, 0.85 * a); G.beginPath(); G.moveTo(-38, -4 + wag(-38));
+  top.forEach(function (q) { G.lineTo(q[0], q[1] + wag(q[0])); }); G.lineTo(27, -12); G.lineTo(38, -6); G.lineTo(47, 0); G.strokePath();
+  G.lineBetween(9, -14, 4, -26); G.lineBetween(4, -26, -9 + sway, tipY);
+  G.lineStyle(1.1, RIM, 0.6 * a); for (let i = 0; i < 3; i++) G.lineBetween(15 - i * 4.2, -7, 13 - i * 4.2, 2.5);
+  // ojo: blanco tenue al nadar, rojo cuando avisa o muerde
+  const ex = 32, ey = -6.5;
+  if (tele || bite) { G.fillStyle(0xff3b3b, 0.28 * a); G.fillCircle(ex, ey, 7.5); G.fillStyle(0xff3b3b, a); G.fillCircle(ex, ey, 2.7); }
+  else { G.fillStyle(EYE, 0.14 * a); G.fillCircle(ex, ey, 5.5); G.fillStyle(EYE, a); G.fillCircle(ex, ey, 1.9); }
+  if (bite) { G.lineStyle(1.5, 0xffffff, 0.35 * a); for (let i = 0; i < 3; i++) G.lineBetween(-46 - i * 6, -8 + i * 8, -78 - i * 10, -8 + i * 8); }   // nota: lineas de velocidad atras en la embestida
+  G.restore();
+}
 function drawBird(G, ox, oy, d, st, time, b) {
   G.save(); G.translateCanvas(ox, oy); G.scaleCanvas(BIRD_K, BIRD_K); if (b && st !== 'dive' && st !== 'stay') G.rotateCanvas(-d * b.pitch); const x = 0, y = 0;
   drawBirdLocal(G, x, y, d, st, time, b); G.restore();
@@ -2418,20 +2477,11 @@ class Level extends Phaser.Scene {
       G.lineStyle(2.5, 0xff5a5a, 0.75); G.lineBetween(x + d * 28, sf - 2, x + d * (44 + k * 46), sf - 2);
       G.fillStyle(0xff5a5a, 0.85); G.fillTriangle(x + d * (44 + k * 46), sf - 6, x + d * (44 + k * 46), sf + 2, x + d * (54 + k * 46), sf - 2);
     }
-    // nota: tiburon mas llamativo: cuerpo azul acero con panza clara, aleta dorsal grande con borde claro, branquias, ojo, aura roja y estela de espuma en la superficie
-    const hunting = S.st === 'chase' || tele, bodyC = tele ? 0x8a3f4b : 0x4d6b82, finC = tele ? 0x5e2631 : 0x34495b;
-    G.fillStyle(0xff3b3b, (hunting ? 0.1 : 0.05) * S.a); G.fillEllipse(x, y, 140, 54);
-    G.fillStyle(finC, a);
-    G.fillTriangle(x - d * 34, y, x - d * 66, y - 22, x - d * 58, y); G.fillTriangle(x - d * 34, y, x - d * 66, y + 22, x - d * 58, y);
-    G.fillTriangle(x - d * 8, y - 10, x + d * 14, y - 10, x - d * 4, y - (hunting ? 38 : 30));
-    G.fillTriangle(x + d * 6, y + 9, x + d * 24, y + 9, x + d * 4, y + 26);
-    G.fillStyle(bodyC, a); G.fillEllipse(x, y, 88, 30);
-    G.fillStyle(0xdce6ec, 0.95 * a); G.fillEllipse(x + d * 4, y + 7, 72, 13);
-    G.lineStyle(1.5, 0x1b2a36, a); for (let gI = 0; gI < 3; gI++) G.lineBetween(x + d * (8 + gI * 5), y - 7, x + d * (6 + gI * 5), y + 3);
-    G.lineStyle(1.5, 0x10202c, a); G.lineBetween(x + d * 44, y + 3, x + d * 24, y + 7);
-    if (hunting && dep < 0.6 && S.fph !== 'go') {   // nota: la aleta sale del agua con estela de espuma
-      G.fillStyle(finC, S.a); G.fillTriangle(x - d * 8, sf + 2, x + d * 14, sf + 2, x - d * 2, sf - 28);
-      G.lineStyle(2, 0xdff1ff, 0.85 * S.a); G.lineBetween(x - d * 2, sf - 28, x + d * 14, sf + 2);
+    // nota: v3.1 tiburon oscuro y animado, se dibuja con drawShark (silueta INK como el pelicano)
+    const hunting = S.st === 'chase' || tele;
+    G.fillStyle(0xff3b3b, (hunting ? 0.07 : 0.03) * S.a); G.fillEllipse(x, y, 130, 46);
+    drawShark(G, x, y, d, S.st, time, (S.st === 'chase' ? 0.92 : 1) * S.a, tele ? 1 - S.tm / TELE_T : (bite ? 1 - S.tm / BITE_T : 0));
+    if (hunting && dep < 0.6 && S.fph !== 'go') {   // nota: estela de espuma en la superficie cuando caza
       G.lineStyle(2, 0xffffff, 0.5 * S.a); G.strokeEllipse(x - d * 28, sf + 1, 48, 6); G.lineStyle(2, 0xffffff, 0.28 * S.a); G.strokeEllipse(x - d * 56, sf + 1, 84, 8);
     }
     if (S.st === 'chase' && dep < 0.5 && S.restMax) {   // nota: circulo sobre el tiburon que se llena mientras recarga; lleno y rojo = va a atacar
@@ -2442,8 +2492,6 @@ class Level extends Phaser.Scene {
       G.lineStyle(3, col, 0.95); G.beginPath(); G.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog, false); G.strokePath();
       if (prog >= 1) { G.fillStyle(0xff5a5a, 0.55 + 0.35 * Math.sin(time / 60)); G.fillCircle(cx, cy, rr - 3); }
     }
-    G.fillStyle(0xffffff, S.a); G.fillCircle(x + d * 28, y - 5, 4); G.fillStyle(tele || bite ? 0xff2b2b : 0x111111, S.a); G.fillCircle(x + d * 29, y - 5, tele || bite ? 2.8 : 2.1);
-    if (bite) { G.fillStyle(0xffffff, 1); for (let t = 0; t < 5; t++) { G.fillTriangle(x + d * (24 + t * 4.5), y + 5, x + d * (28 + t * 4.5), y + 5, x + d * (26 + t * 4.5), y + 13); G.fillTriangle(x + d * (24 + t * 4.5), y + 1, x + d * (28 + t * 4.5), y + 1, x + d * (26 + t * 4.5), y - 6); } }
     // nota: el tiburon hace dano al tocar al nadador (mordida, aviso o persecucion), usando la caja de dano que sigue al dibujo; antes solo mordia en 'bite' y el resto del tiempo lo atravesaba
     if (this.floatingNow && pz === S.z && S.st !== 'fade' && dep < 0.3) {
       const hitS = hit(x + d * 6, sf + 10, 92, 40);
