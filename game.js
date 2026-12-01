@@ -27,6 +27,8 @@ const MINE_FLOOR_CHAIN = 10, MINE_HIT = 14;   // nota: v2.5 minas del piso (fila
 const CLOSE_MAX_H = 22;   // nota: con mas agua que esto ya no se puede tapar el desague
 const SWIM_ENTER = 0.35, SWIM_EXIT = 0.25;
 const TREAD_HIT_W = 1.3, TREAD_HIT_DEEP = 22;
+// nota: v3.1 la caja de dano al nadar de pie (tread) sigue el dibujo de coronilla a pies; TREAD_DMG_W es su ancho respecto al cuerpo y TREAD_DMG_PAD el margen en px por lado
+const TREAD_DMG_W = 1.05, TREAD_DMG_PAD = 2;
 let SHARK_ON = false;   // nota: lo enciende cada nivel con shark: true en level.js
 const SHARK_DEN = { s: 2, c: 7 };
 // nota: trampas del nivel 2, tiempos en segundos (la reja y la oleada se arman en level.js con la fila trap)
@@ -1643,6 +1645,7 @@ class Level extends Phaser.Scene {
     if (Math.abs(b.width - bw) > 0.5 || Math.abs(b.offset.x - bo) > 0.5) { b.setSize(bw, PH, false); b.setOffset(bo, 0); }
     let sy = swimming ? sfc + (m.wl ? (m.h - m.wl) * K + bob * 0.4 : 9 + bob) : feetY;
     if (m.tread) sy = Math.min(sy, GY);
+    this.dmgInfo.feet = sy;   // nota: donde se dibujan los pies este cuadro, la caja de dano de nadar de pie parte de aqui
     const blink = !this.dead && time < this.hurtUntil && Math.floor(time / 90) % 2 === 0 ? 0.35 : 1;
     this.spr.setAlpha(blink); this.sprW.setAlpha(blink);
     const tc = (this.dead || time < (this.hurtFlash || 0)) ? 0xff8a8a : 0xffffff;
@@ -2588,6 +2591,11 @@ class Level extends Phaser.Scene {
     const p = this.player, b = p.body, d = this.dmgInfo;
     if (!d) return new Phaser.Geom.Rectangle(b.x + 3, b.y + 3, b.width - 6, b.height - 6);
     const m = d.m, K = d.K;
+    if (d.swimming && m.tread && d.feet !== undefined) {   // nota: de pie en el agua, la caja cubre el dibujo completo (coronilla a pies) con un margen pequeno
+      const w = (m.bw || m.w) * K * TREAD_DMG_W, cx = p.x + d.f * ((m.bcx !== undefined ? m.bcx : m.w / 2) - m.ax) * K;
+      const top = d.feet - m.h * K + TREAD_DMG_PAD, bot = d.feet - TREAD_DMG_PAD;
+      return new Phaser.Geom.Rectangle(cx - w / 2, top, w, Math.max(8, bot - top));
+    }
     if (d.swimming) {
       const tr = !!m.tread, w = (m.bw || m.w) * K * (tr ? TREAD_HIT_W : 0.8), cx = p.x + d.f * ((m.bcx !== undefined ? m.bcx : m.w / 2) - m.ax) * K, top = d.sfc - (m.wl || m.h / 2) * K - (tr ? 6 : 0);
       return new Phaser.Geom.Rectangle(cx - w / 2, top, w, d.sfc + (tr ? TREAD_HIT_DEEP : 6) - top);
