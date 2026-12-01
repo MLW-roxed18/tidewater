@@ -230,3 +230,8 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Shark:** it cannot go past the tower (`sharkMaxX`, 60 px before it).
 - **Level flag:** `story.endCinema: true` (level 3) makes the door start the full-screen cinematic and hides the cat in the level. This replaces the check "section after the door".
 - **Checked:** the water was simulated with `water.js` and the real data: it reaches high level up to the tower in about 12 s and the dry side stays at 0.00. Not checked in a browser: climbing the tower by hand.
+
+## Fix: water of the last section disappeared after dying (v3.0m)
+- **Problem (screenshot):** dying in section 9 (base 1) of Level 3 left that section dry. The respawn reset every zone from the checkpoint onwards, which also reopened the plug in section 8 (col 3), behind the checkpoint flag. With that plug open the tube never filled the zone again, and the player could not go back to close it.
+- **Fix (`respawn`):** if a zone has plugs only behind the checkpoint flag (already solved) and none ahead of it, the zone is not reset: water and plugs stay as the player left them. In zones with plugs ahead of the flag, only those plugs are reset (the ones behind keep their state). Zones whose plugs are all ahead of the flag behave as before (Tutorial, Level 2 and the other sections of Level 3).
+- Not checked in a browser: die in the last section and check that the water stays high.

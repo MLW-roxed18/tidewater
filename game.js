@@ -2658,11 +2658,15 @@ class Level extends Phaser.Scene {
     this.resetEnemies(); this.resetTraps(); this.dashT = 0; this.dashCd = 0; this.dashSafe = 0;
     this.deathScaleX = 1; this.deathScaleY = 1; this.deathAngle = 0;
     // nota: vuelve a la ultima bandera y reinicia el agua
+    const fxc = this.flagX[this.checkpoint];
     for (let z = 0; z < NZ; z++) {
-      if (ZB[z + 1] > this.flagX[this.checkpoint]) {
+      if (ZB[z + 1] > fxc) {
+        // nota: si el unico tapon de la zona quedo detras de la bandera (ya lo cerraste), no se reinicia: antes el agua se vaciaba y el tapon se volvia a abrir detras del jugador, sin forma de volver a llenar la ultima seccion
+        const zp = this.plugObjs.filter(function (p) { return p.z === z; });
+        if (zp.some(function (p) { return p.cx < fxc; }) && !zp.some(function (p) { return p.cx >= fxc; })) continue;
         this.W.fill(ZB[z], ZB[z + 1], START_HIGH[z] ? 1 : 0); this.W.f.fill(0);
         this.plugObjs.forEach(function (p) {
-          if (p.z === z) { p.open = plugStartsOpen(p); p.lock = 0; p.timedEnd = (!p.open && p.timedDur) ? this.time.now + p.timedDur * 1000 : 0; }
+          if (p.z === z && p.cx >= fxc) { p.open = plugStartsOpen(p); p.lock = 0; p.timedEnd = (!p.open && p.timedDur) ? this.time.now + p.timedDur * 1000 : 0; }
         }, this);
       }
     }
