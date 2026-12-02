@@ -5,7 +5,7 @@
 const SUPABASE_URL = 'https://ypiwvlgwhfuiclkgrazm.supabase.co';       
 const SUPABASE_ANON_KEY = 'sb_publishable_K2bL9fvwQbz4zDlhRSPBpA_d65ANGnt';  
 
-const GAME_VERSION = 'v2.0-dev';   // Stored in every logged event so results can be compared before and after a change.
+const GAME_VERSION = 'v3.0';   // Stored in every logged event so results can be compared before and after a change.
 const GRAVITY = 1200;
 const SPEED = 180;
 const JUMP_V = -385;
