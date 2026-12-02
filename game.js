@@ -354,8 +354,9 @@ const PADUI = {
 };
 
 const LEVELS = [
-  { id: 'tutorial', name: 'Tutorial', desc: 'Pull the plugs, swim the flooded tunnel and follow the cat.', ready: true },
-  { id: 'level2', name: 'Level 2', desc: 'Crate parkour, sea mines, sluice gates and plug sequences. Time every flood.', ready: true, req: 'tutorial' },
+  { id: 'tutorial', name: 'Tutorial', desc: 'Practice zones with signs: move, crates, spikes, plugs, gates, dash and a harmless shark. Nothing counts here.', ready: true, practice: true },
+  { id: 'level1', name: 'Level 1', desc: 'Pull the plugs, swim the flooded tunnel and follow the cat.', ready: true, req: 'tutorial' },
+  { id: 'level2', name: 'Level 2', desc: 'Crate parkour, sea mines, sluice gates and plug sequences. Time every flood.', ready: true, req: 'level1' },
   { id: 'level3', name: 'Level 3', desc: 'The deep hunt. Dash past the shark and bring the cat home.', ready: true, req: 'level2' }
 ];
 let CURRENT_LEVEL = LEVELS[0];
@@ -426,16 +427,16 @@ function fmtClock(ms) { const t = Math.floor(ms / 100) / 10, m = Math.floor(t / 
 function fillEndStats(stats) {
   const best = stats.prevBest, isNew = best === undefined || best === null || stats.time < best, tie = best !== undefined && best !== null && stats.time === best;
   const lastLevel = LEVELS.indexOf(CURRENT_LEVEL) === LEVELS.length - 1, prog = loadProgress();
-  const gemsDone = LEVELS.filter(function (l) { return prog[l.id] && prog[l.id].gem; }).length;
+  const real = LEVELS.filter(function (l) { return !l.practice; }), gemsDone = real.filter(function (l) { return prog[l.id] && prog[l.id].gem; }).length;
   const tile = function (cls, label, val, sub) { return '<div class="tile ' + cls + '"><small>' + label + '</small><b>' + val + '</b><em>' + (sub || '') + '</em></div>'; };
   let html = '<div class="tiles">' +
     tile(isNew && best !== undefined && best !== null ? 'new' : '', 'Time', '<span data-count="' + stats.ms + '" data-kind="time">' + fmtClock(stats.ms) + '</span>', best === undefined || best === null ? 'First clear' : isNew ? 'New best!' : tie ? 'Same as best' : 'Best ' + fmtClock(best * 1000)) +
     tile('', 'Failed attempts', '<span data-count="' + stats.deaths + '" data-kind="int">' + stats.deaths + '</span>', stats.deaths === 0 ? 'Clean run' : '') +
-    tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', (stats.gem ? 'Found (' + gemsDone + '/' + LEVELS.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + LEVELS.length + ' in all levels)') + (stats.bonusTotal ? ' \u00B7 bonus ' + stats.bonus + '/' + stats.bonusTotal : '')) +
+    tile(stats.gem ? 'gem on' : 'gem off', 'Gem', stats.gem ? '\u25C6' : '\u25C7', (stats.gem ? 'Found (' + gemsDone + '/' + real.length + ' in all levels)' : 'Missed (' + gemsDone + '/' + real.length + ' in all levels)') + (stats.bonusTotal ? ' \u00B7 bonus ' + stats.bonus + '/' + stats.bonusTotal : '')) +
     tile('', 'Coins', stats.coins + '/' + stats.coinTotal, stats.coins === stats.coinTotal ? 'All of them' : '') + '</div>';
-  if (lastLevel && LEVELS.every(function (l) { return prog[l.id] && prog[l.id].done; })) {
-    let t = 0, d = 0; LEVELS.forEach(function (l) { t += prog[l.id].best || 0; d += prog[l.id].deaths || 0; });
-    html += '<div class="endtot">All levels: ' + fmtClock(t * 1000) + ' total of best times \u00B7 ' + d + ' failed attempts \u00B7 ' + gemsDone + '/' + LEVELS.length + ' gems</div>';
+  if (lastLevel && real.every(function (l) { return prog[l.id] && prog[l.id].done; })) {
+    let t = 0, d = 0; real.forEach(function (l) { t += prog[l.id].best || 0; d += prog[l.id].deaths || 0; });
+    html += '<div class="endtot">All levels: ' + fmtClock(t * 1000) + ' total of best times \u00B7 ' + d + ' failed attempts \u00B7 ' + gemsDone + '/' + real.length + ' gems</div>';
   }
   document.getElementById('end-stats').innerHTML = html;
   document.getElementById('end-title').textContent = lastLevel ? 'The cat is safe!' : 'Level complete!';
@@ -1027,7 +1028,7 @@ class Level extends Phaser.Scene {
     this.flagAnim = this.flagX.map(function () { return 0; });
     this.goalX = colx(LEVEL.goal.s, LEVEL.goal.c) + 12;
     this.goalOpen = 0;
-    this.buildStory();
+    this.buildStory(); this.buildSigns();
 
     this.en = ENEMIES.map(function (e) { const x0 = colx(e.s, e.a), x1 = colx(e.s, e.b) + T; const o = { t: e.t, v: e.v, x0: x0, x1: x1, x: x0 + 20, dir: 1, st: 'fly', tm: 2 + Math.random() * 2, y: 0 }; if (e.t === 'crab') crabInit(o); else { birdInit(o); o.z = zoneOf(x0 + 20); o.sg = birdSegIdx(x0 + 20); const bb = birdBounds(o.z, o.sg); o.x0 = Math.max(o.x0, bb.lo - 20); o.x1 = Math.min(o.x1, bb.hi + 20); if (o.x1 - o.x0 < 200) o.x0 = Math.max(bb.lo - 20, o.x1 - 200); o.x = Phaser.Math.Clamp(o.x, bb.lo, bb.hi); } return o; });
     this.crabG = this.add.graphics().setDepth(1.45);
@@ -1067,8 +1068,9 @@ class Level extends Phaser.Scene {
     pill.fillStyle(0x06121a, 0.6); pill.fillRoundedRect(10, 8, 168, 32, 16);
     this.add.circle(24, 24, 8, 0xffd166).setScrollFactor(0).setDepth(10);
     this.coinText = this.add.text(40, 14, '0', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '20px', color: '#fff' }).setScrollFactor(0).setDepth(10);
-    this.add.circle(104, 24, 8, 0xe63946).setScrollFactor(0).setDepth(10);
+    this.deathIcon = this.add.circle(104, 24, 8, 0xe63946).setScrollFactor(0).setDepth(10);
     this.deathText = this.add.text(120, 14, '0', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '20px', color: '#fff' }).setScrollFactor(0).setDepth(10);
+    if (LEVEL.practice) { this.deathIcon.setVisible(false); this.deathText.setVisible(false); }   // Tutorial: failures are not counted.
 
     this.timerText = this.add.text(190, 14, '0:00.0', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '20px', color: '#cfe8ff' }).setScrollFactor(0).setDepth(10).setVisible(false);
     this.finalMs = null;
@@ -1334,6 +1336,7 @@ class Level extends Phaser.Scene {
     }
     this.updateDecor(time);
     this.drawFlagsAndGoal(time);
+    this.updateSigns(dt);
     this.drawCat(time);
     this.drawTraps(time);
     this.drawDash(time);
@@ -1943,13 +1946,48 @@ class Level extends Phaser.Scene {
       if (S.st === 'stalk') { G.fillStyle(0x070b10, 1); G.fillTriangle(x - d * 6, sf + 2, x + d * 10, sf + 2, x - d * 2, sf - 16); }
       G.fillStyle(0xdfe8ee, 1); G.fillCircle(x + d * 18, y - 3, 2);
       if (lunge) { for (let t = 0; t < 4; t++) G.fillTriangle(x + d * (14 + t * 4), y + 5, x + d * (17 + t * 4), y + 5, x + d * (15.5 + t * 4), y + 11); }
-      if (lunge && y < sf + 30 && hit(x, y, 60, 26)) { this.die('shark', sec); return true; }
+      if (lunge && !LEVEL.practice && y < sf + 30 && hit(x, y, 60, 26)) { this.die('shark', sec); return true; }
     }
     this.drawHitboxes();
     return false;
   }
 
   // Cat story: bright wet paw prints, animated intro and the cat next to the goal (C1, A7, C6).
+  // Tutorial signs: a short text panel that fades in when the player is close to its column.
+  buildSigns() {
+    this.signs = (LEVEL.signs || []).map(function (sg) {
+      const x = colx(sg.s, sg.c) + T / 2, y = GY - 150;
+      const g = this.add.graphics().setDepth(5.5).setAlpha(0);
+      const tx = this.add.text(x, y, '', { fontFamily: 'Trebuchet MS, system-ui, sans-serif', fontSize: '15px', color: '#e6f4ff', align: 'center', lineSpacing: 3 }).setOrigin(0.5).setDepth(5.6).setAlpha(0);
+      return { sg: sg, x: x, y: y, g: g, tx: tx, a: 0, last: '' };
+    }, this);
+  }
+  signText(t) {
+    const pad = !!this.padSeen;
+    return t.replace(/\{move\}/g, pad ? 'stick / D-pad' : 'A D or arrows').replace(/\{jump\}/g, pad ? 'A' : 'W, up or space')
+      .replace(/\{pull\}/g, pad ? 'X or B' : 'E or down').replace(/\{dash\}/g, pad ? 'RB / RT' : 'X or Shift');
+  }
+  updateSigns(dt) {
+    if (!this.signs || !this.signs.length) return;
+    const px = this.player.x, hide = this.cutscene || this.done;
+    let best = null;   // Only the closest sign is shown, so two signs never overlap.
+    this.signs.forEach(function (s) { if (Math.abs(px - s.x) < 100 && (!best || Math.abs(px - s.x) < Math.abs(px - best.x))) best = s; });
+    this.signs.forEach(function (s) {
+      const near = !hide && s === best;
+      s.a = Phaser.Math.Clamp(s.a + (near ? 4 : -3) * dt, 0, 1);
+      if (s.a <= 0 && !near) { s.g.setAlpha(0); s.tx.setAlpha(0); return; }
+      const txt = this.signText(s.sg.text);
+      if (txt !== s.last) { s.last = txt; s.tx.setText(txt); }
+      // The panel is kept inside the level; the arrow still points at the sign's own column.
+      const w = s.tx.width + 26, h = s.tx.height + 16, cx = Phaser.Math.Clamp(s.x, w / 2 + 10, LW - w / 2 - 10);
+      const ax = Phaser.Math.Clamp(s.x, cx - w / 2 + 14, cx + w / 2 - 14);
+      s.tx.setPosition(cx, s.y).setAlpha(s.a); s.g.setAlpha(s.a);
+      s.g.clear(); s.g.fillStyle(0x06121a, 0.85); s.g.fillRoundedRect(cx - w / 2, s.y - h / 2, w, h, 8);
+      s.g.lineStyle(2, 0x9ad0ff, 0.9); s.g.strokeRoundedRect(cx - w / 2, s.y - h / 2, w, h, 8);
+      s.g.fillStyle(0x9ad0ff, 0.9); s.g.fillTriangle(ax - 7, s.y + h / 2 + 1, ax + 7, s.y + h / 2 + 1, ax, s.y + h / 2 + 9);
+    }, this);
+  }
+
   buildStory() {
     const st = LEVEL.story, g = this.add.graphics().setDepth(0.95); this.storyG = g;
     this.catG = this.add.graphics().setDepth(4.5); this.catSeen = false; this.catMeowed = false;
@@ -2516,7 +2554,7 @@ class Level extends Phaser.Scene {
       if (hitS) {
         if (this.dashT > 0 || time < this.dashSafe) {
           if (bite && !S.dodged) { S.dodged = true; this.burst(this.player.x, sf, 0xffffff, 8, 70, -30); log('shark_dodge', { section: sec + 1 }); }
-        } else if (!S.dodged && this.hurt('shark', sec, time, x)) return true;   // If this lunge was already dodged, it does not hurt when the dash ends.
+        } else if (!S.dodged && !LEVEL.practice && this.hurt('shark', sec, time, x)) return true;   // If this lunge was already dodged, it does not hurt when the dash ends.
       }
     }
     this.drawHitboxes();
@@ -2709,7 +2747,7 @@ class Level extends Phaser.Scene {
 
   die(cause, sec) {
     if (this.dead || this.done) return;
-    this.dead = true; this.deaths++; this.hp = 0; this.drawHp();
+    this.dead = true; if (!LEVEL.practice) this.deaths++; this.hp = 0; this.drawHp();
     this.deathText.setText(String(this.deaths));
     SFX.die(); document.body.classList.add('dead');
     log('death', { cause: cause, section: sec + 1, x: Math.round(this.player.x), n: this.deaths });
@@ -2890,7 +2928,7 @@ function bindMenu() {
       const open = levelUnlocked(lv, prog);
       el.className = 'card' + (open ? '' : ' locked'); el.dataset.id = lv.id;
       const meta = !lv.ready ? '\uD83D\uDD12 Coming soon' : !open ? '\uD83D\uDD12 Clear ' + levelById(lv.req).name + ' to unlock' : p ? '\u2713 ' + fmtTime(p.best) + ' \u00B7 ' + p.deaths + ' fails' + (p.gem ? ' \u00B7 \u25C6' : '') : 'Not played yet';
-      el.innerHTML = '<span class="num">' + (i === 0 ? 'T' : i + 1) + '</span><h3>' + lv.name + '</h3><p>' + lv.desc + '</p><span class="meta">' + meta + '</span>';
+      el.innerHTML = '<span class="num">' + (i === 0 ? 'T' : i) + '</span><h3>' + lv.name + '</h3><p>' + lv.desc + '</p><span class="meta">' + meta + '</span>';
       el.addEventListener('click', function () { startLevel(lv.id); });
       el.addEventListener('mouseenter', function () { sel.levels = i; lastCard = i; paintSel(); });
       PADUI.badge(el, 'confirm'); wrap.appendChild(el);

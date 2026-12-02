@@ -267,3 +267,10 @@ Events: `session_start`, `plug_pull`, `death`, `hurt`, `gem`, `goal` and `rating
 - **Section 11:** unchanged (crates 5, 8, 12 and the tower).
 - **On purpose, no new plugs in the shark zone:** `respawn` skips the water reset only when every plug of the zone is behind the checkpoint flag. A new plug after the last flag would drain the zone again every time the player dies there.
 - **Checked:** the level builds (11 sections, 3 tubes, 2 walls) and Level 3 was loaded in a headless browser: no game errors; the pillar version was wrong and was removed. Not checked: how the dash arena feels while playing.
+
+## New playable Tutorial; the old Tutorial is now Level 1 (v3.1)
+- **Level order:** Tutorial -> Level 1 -> Level 2 -> Level 3, each one unlocks the next (`req` in `LEVELS`). The old Tutorial map is `level1` in `level.js`, without the opening cutscene. The cards show T, 1, 2, 3.
+- **New Tutorial (4 short sections, one idea each):** 1) move, jump, crate + pillar, floor spikes, plug and wall; 2) plug, water-level gate and gem pit; 3) dash and a practice shark; 4) drain the water to pass the ceiling spikes, then the door. It keeps the cat paw prints and the opening cutscene.
+- **Signs:** `signs: [{ s, c, text }]` in `level.js`. A short panel fades in near its column (only the closest one at a time). `{move}`, `{jump}`, `{pull}` and `{dash}` change with keyboard or gamepad.
+- **Practice mode (`practice: true`):** failed attempts are not counted (the counter is hidden) and the shark cannot hurt. Finishing it saves progress and unlocks Level 1. Totals of gems and times on the end screen skip the Tutorial.
+- **Checked:** the four maps build; in a headless browser each plug raises its zone, the shark stays harmless for 25 s, draining and the door finish the Tutorial and unlock Level 1. Not checked by hand: how the jumps over the pillar and the wall climb feel.

@@ -27,14 +27,50 @@
 //          cat = the cat waiting next to the goal, endCinema = touching the goal starts the full-screen final cinematic
 //          (the cat is then not drawn in the level)
 //   shark: true turns the shark on, chase: true makes it chase (stalk, warn and lunge), dash: true enables the underwater dash
+//   practice: true = Tutorial mode (deaths are not counted and the shark is harmless). signs: [{ s, c, text }] = short signs shown when the player is close.
+//             {move} {jump} {pull} {dash} in a sign change with keyboard or gamepad.
 //   extra puzzles: links: [[s1, c1, s2, c2], ...], timedPlugs: [{ s, c, dur }, ...], seqPlugs: [[s, c], ...], sharkDens: [[s, c], ...]
 
 // Enemy speed in px per second.
 const ENEMY_SPEED = { crab: 55, pelican: 75 };
 
 const LEVEL_DEFS = {
+  // Tutorial: playable practice zones, one idea each, with signs. Deaths do not count and the shark is harmless here.
+  //   1. Move, jump, crate and pillar, floor spikes, plug and wall   2. Plug, water-level gate and gem pit
+  //   3. Dash and a harmless shark   4. Drain the water to pass the ceiling spikes
   tutorial: {
-    story: { intro: true, prints: [[0, 6, 18], [1, 2, 18], [2, 2, 18]] },
+    practice: true,
+    story: { intro: true, prints: [[0, 2, 17], [1, 2, 17], [2, 2, 17], [3, 2, 17]] },
+    startHigh: [false, false, true],
+    shark: true, chase: true, dash: true,
+    sharkDens: [[2, 9]],
+    signs: [
+      { s: 0, c: 2,  text: "Follow the cat's paw prints.\nMove: {move}   Jump: {jump}" },
+      { s: 0, c: 5,  text: "Walk into a crate to push it.\nJump on the crate, then on the pillar." },
+      { s: 0, c: 10, text: "Floor spikes hurt.\nJump over them." },
+      { s: 0, c: 14, text: "Stand next to the plug and press {pull}.\nPlugged in, the water rises." },
+      { s: 0, c: 16, text: "Float up with the high water\nto climb the wall." },
+      { s: 1, c: 3,  text: "Plug this one in too.\nThe gate opens when the water is high." },
+      { s: 1, c: 10, text: "At high water you swim over the spikes.\nThe gem sits in the pit." },
+      { s: 2, c: 2,  text: "Underwater, dash with {dash}.\nIt makes you safe for a moment." },
+      { s: 2, c: 9,  text: "A practice shark lives here.\nIt cannot hurt you in the Tutorial." },
+      { s: 3, c: 2,  text: "Ceiling spikes hurt at high water.\nPull the plug ({pull}) to drain it." },
+      { s: 3, c: 15, text: "The door is just ahead.\nYou can fail here: nothing is counted." }
+    ],
+    map: {
+      // section 1         section 2          section 3          section 4
+      //        123456789012345678 123456789012345678 123456789012345678 123456789012345678
+      ceil: '.............T....|.T................|.T................|........vvvv......',
+      air: '.cc......mm...oo..|.o.m.oooo.o..oo...|..ooo.oo...oooo...|...ooo.........cc.',
+      enemy: '..................|..................|..................|..................',
+      obj: '...K..............|...........D......|..................|..................',
+      plat: '......2...........|..................|..................|..................',
+      ground: 'F########^^##P##W#|FP##^^G^^######W##|F##########^######|FP##############X#'
+    }
+  },
+  // Level 1 (the old Tutorial): the cat escapes in the Tutorial intro, so this one has no opening cutscene.
+  level1: {
+    story: { prints: [[0, 6, 18], [1, 2, 18], [2, 2, 18]] },
     startHigh: [false, false, true],   // Zones separated by the walls. true means the zone starts with high water.
     shark: false,
     map: {
@@ -184,6 +220,7 @@ function buildLevel(def) {
   if (!L.gem) throw new Error('level.js: falta la gema (G) en la fila ground');
   if (L.walls.length !== 2) throw new Error('level.js: cada nivel necesita exactamente 2 paredes (W) y tiene ' + L.walls.length);
   if (L.pipes.length !== 3) throw new Error('level.js: cada nivel necesita exactamente 3 tubos (T) y tiene ' + L.pipes.length);
+  L.signs = def.signs || []; L.practice = !!def.practice;
   L.startHigh = def.startHigh; L.shark = !!def.shark; L.chase = !!def.chase; L.dash = !!def.dash;
   return L;
 }
